@@ -193,4 +193,31 @@ describe("Domino 365 Safe Game Start & Reconnect Tests", () => {
       await c.leave();
     }
   });
+
+  it("get_waiting_room message returns actual waiting room presence directly to requester", async () => {
+    const room = await colyseus.createRoom<Domino365RoomState>("domino365", {});
+
+    const client1 = await colyseus.connectTo(room, { name: "Player 1" });
+    const client2 = await colyseus.connectTo(room, { name: "Player 2" });
+
+    await waitFor(() => room.state.players.length === 2);
+
+    let receivedData: any = null;
+    client2.onMessage("waiting_room_updated", (data) => {
+      receivedData = data;
+    });
+
+    client2.send("get_waiting_room");
+
+    await waitFor(() => receivedData !== null);
+
+    assert.strictEqual(receivedData.playerCount, 2);
+    assert.strictEqual(receivedData.players.length, 2);
+    assert.strictEqual(receivedData.players[0].name, "Player 1");
+    assert.strictEqual(receivedData.players[1].name, "Player 2");
+    assert.strictEqual(receivedData.players[1].sessionId, client2.sessionId);
+
+    await client1.leave();
+    await client2.leave();
+  });
 });

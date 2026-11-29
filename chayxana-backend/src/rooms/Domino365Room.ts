@@ -18,6 +18,12 @@ import {
   type Domino365GameState,
 } from "../games/domino/domino365/Domino365Game.js";
 
+function maskUid(uid: string | undefined): string {
+  if (!uid) return "unknown";
+  if (uid.length <= 8) return uid.slice(0, 2) + "***" + uid.slice(-2);
+  return uid.slice(0, 4) + "..." + uid.slice(-4);
+}
+
 export class Domino365Room extends Room<{ state: Domino365RoomState }> {
   private game: Domino365GameState | null = null;
   private turnTimer: Delayed | null = null;
@@ -58,6 +64,11 @@ export class Domino365Room extends Room<{ state: Domino365RoomState }> {
     // Oyunçu şəxsi daşlarını istədikdə.
     this.onMessage("get_hand", (client: Client) => {
       this.sendPrivateHand(client);
+    });
+
+    // Klient qoşulduqda aktual gözləmə otağı siyahısını birbaşa istəyə bilər.
+    this.onMessage("get_waiting_room", (client: Client) => {
+      client.send("waiting_room_updated", this.getWaitingRoomPayload());
     });
 
     // Müvəqqəti real-time mesajlaşma testi.
@@ -350,6 +361,10 @@ export class Domino365Room extends Room<{ state: Domino365RoomState }> {
 
     this.state.players.push(player);
 
+    console.log(
+      `[Room ${this.roomId}] onJoin: sessionId=${client.sessionId}, uid=${maskUid(uid)}, name="${name}", seat=${slot}, clients=${this.clients.length}, statePlayers=${this.state.players.length}`
+    );
+
     this.broadcast("player_joined", {
       playerId: client.sessionId,
       name,
@@ -373,9 +388,9 @@ export class Domino365Room extends Room<{ state: Domino365RoomState }> {
 
     player.connected = false;
 
+    const uid = this.playerUids.get(client.sessionId);
     console.log(
-      `Domino365 Player disconnected: ${player.name}`,
-      code
+      `[Room ${this.roomId}] onDrop: sessionId=${client.sessionId}, uid=${maskUid(uid)}, name="${player.name}", code=${code}, clients=${this.clients.length}, statePlayers=${this.state.players.length}`
     );
 
     // Yalnız növbəsi olan oyunçunun timer-ini dayandır.
@@ -425,8 +440,9 @@ export class Domino365Room extends Room<{ state: Domino365RoomState }> {
 
     player.connected = true;
 
+    const uid = this.playerUids.get(client.sessionId);
     console.log(
-      `Domino365 Player reconnected: ${player.name}`
+      `[Room ${this.roomId}] onReconnect: sessionId=${client.sessionId}, uid=${maskUid(uid)}, name="${player.name}", clients=${this.clients.length}, statePlayers=${this.state.players.length}`
     );
 
     // Oyunçunun şəxsi daşlarını yenidən göndər.
@@ -462,6 +478,11 @@ export class Domino365Room extends Room<{ state: Domino365RoomState }> {
 
     player.connected = false;
 
+    const uid = this.playerUids.get(client.sessionId);
+    console.log(
+      `[Room ${this.roomId}] onLeave: sessionId=${client.sessionId}, uid=${maskUid(uid)}, name="${player.name}", status=${this.state.status}, clients=${this.clients.length}, statePlayers=${this.state.players.length}`
+    );
+
     // Oyun hələ başlamayıbsa, oyunçunu otaqdan çıxar.
     if (this.state.status === "waiting") {
       this.playerUids.delete(client.sessionId);
@@ -487,8 +508,8 @@ export class Domino365Room extends Room<{ state: Domino365RoomState }> {
     this.abandonGame(client.sessionId);
   }
 
-  private broadcastWaitingRoomUpdated(): void {
-    this.broadcast("waiting_room_updated", {
+  private getWaitingRoomPayload() {
+    return {
       players: this.state.players.map((roomPlayer) => ({
         sessionId: roomPlayer.sessionId,
         name: roomPlayer.name,
@@ -497,7 +518,11 @@ export class Domino365Room extends Room<{ state: Domino365RoomState }> {
         connected: roomPlayer.connected,
       })),
       playerCount: this.state.players.length,
-    });
+    };
+  }
+
+  private broadcastWaitingRoomUpdated(): void {
+    this.broadcast("waiting_room_updated", this.getWaitingRoomPayload());
   }
 
   private checkAndStartGameIfReady(): void {

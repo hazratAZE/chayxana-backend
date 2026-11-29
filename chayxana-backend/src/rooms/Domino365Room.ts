@@ -360,9 +360,7 @@ export class Domino365Room extends Room<{ state: Domino365RoomState }> {
 
     this.broadcastWaitingRoomUpdated();
 
-    if (this.state.players.length === 4) {
-      this.startGame();
-    }
+    this.checkAndStartGameIfReady();
   }
 
   // İnternet bağlantısı gözlənilmədən kəsildikdə.
@@ -449,6 +447,7 @@ export class Domino365Room extends Room<{ state: Domino365RoomState }> {
 
     if (this.state.status === "waiting") {
       this.broadcastWaitingRoomUpdated();
+      this.checkAndStartGameIfReady();
     }
   }
 
@@ -501,8 +500,30 @@ export class Domino365Room extends Room<{ state: Domino365RoomState }> {
     });
   }
 
+  private checkAndStartGameIfReady(): void {
+    if (
+      this.state.status === "waiting" &&
+      this.game === null &&
+      this.state.players.length === 4 &&
+      this.state.players.every((p) => p.connected)
+    ) {
+      this.startGame();
+    }
+  }
+
   private startGame(): void {
-    if (this.state.players.length !== 4) return;
+    // 1. Otaq statusu waiting olmalıdır
+    // 2. Oyun artıq başladılıbsa (this.game !== null) təkrar başlaya bilməz
+    // 3. Oyunçu sayı mütləq 4 olmalıdır
+    // 4. Bütün 4 oyunçu da qoşulu (connected === true) olmalıdır
+    if (
+      this.state.status !== "waiting" ||
+      this.game !== null ||
+      this.state.players.length !== 4 ||
+      !this.state.players.every((p) => p.connected)
+    ) {
+      return;
+    }
 
     // Oyun başladıqdan sonra yeni oyunçu qəbul etmə.
     this.lock();

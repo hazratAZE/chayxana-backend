@@ -8,3 +8,6 @@ build
 *service-account*.json
 *firebase-key*.json
 .env*.local
+
+# Test compilation output
+/build-test/

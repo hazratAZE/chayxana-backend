@@ -295,4 +295,150 @@ describe("Domino 365 Real Multiplayer Integration Tests", () => {
       await client.leave();
     }
   });
+
+  it("should publish tile attachment and open-end topology to public state", async () => {
+    const { room, clients, receivedHands } = await createFourPlayers();
+
+    const activePlayerId = room.state.currentPlayerId;
+    const activeClient = clients.find(
+      (client) => client.sessionId === activePlayerId
+    )!;
+
+    const activeHand = receivedHands.get(activeClient.sessionId)!;
+
+    // Find an opening tile that the next player can connect to.
+    const openingTile = activeHand.find((tile) => {
+      const nextPlayer = room.state.players.find(
+        (player) => player.sessionId !== activePlayerId &&
+          player.seatIndex ===
+            (room.state.players.find(
+              (p) => p.sessionId === activePlayerId
+            )!.seatIndex + 1) % 4
+      );
+
+      if (!nextPlayer) return false;
+
+      const nextHand = receivedHands.get(nextPlayer.sessionId) ?? [];
+
+      return nextHand.some(
+        (candidate) =>
+          candidate.left === tile.left ||
+          candidate.right === tile.left ||
+          candidate.left === tile.right ||
+          candidate.right === tile.right
+      );
+    });
+
+    assert.ok(openingTile, "A connectable opening tile must exist");
+
+    const nextPlayer = room.state.players.find(
+      (player) =>
+        player.seatIndex ===
+        (room.state.players.find(
+          (p) => p.sessionId === activePlayerId
+        )!.seatIndex + 1) % 4
+    )!;
+
+    const nextClient = clients.find(
+      (client) => client.sessionId === nextPlayer.sessionId
+    )!;
+
+    const nextHand = receivedHands.get(nextClient.sessionId)!;
+
+    const movePromise = waitForMessage(activeClient, "move_played");
+
+    activeClient.send("play_tile", {
+      tileId: openingTile.id,
+    });
+
+    await movePromise;
+
+    await waitForCondition(
+      () => room.state.boardTiles.length === 1
+    );
+
+    // First tile has no parent attachment.
+    const firstPublicTile = room.state.boardTiles[0];
+
+    assert.strictEqual(firstPublicTile.id, openingTile.id);
+    assert.ok(!firstPublicTile.attachment);
+
+    // First tile must expose left and right ports.
+    assert.deepStrictEqual(
+      Array.from(room.state.openEnds).map((end) => end.portId).sort(),
+      ["left", "right"]
+    );
+
+    // Find a matching tile from the next player's hand.
+    const selectedEnd = Array.from(room.state.openEnds).find(
+      (end) =>
+        nextHand.some(
+          (tile) =>
+            tile.left === end.value || tile.right === end.value
+        )
+    )!;
+
+    assert.ok(selectedEnd, "A matching open end must exist");
+
+    const connectingTile = nextHand.find(
+      (tile) =>
+        tile.left === selectedEnd.value ||
+        tile.right === selectedEnd.value
+    )!;
+
+    const expectedTilePortId =
+      connectingTile.left === selectedEnd.value ? "left" : "right";
+
+    const expectedFreePortId =
+      expectedTilePortId === "left" ? "right" : "left";
+
+    const secondMovePromise = waitForMessage(
+      nextClient,
+      "move_played"
+    );
+
+    nextClient.send("play_tile", {
+      tileId: connectingTile.id,
+      endId: selectedEnd.id,
+    });
+
+    await secondMovePromise;
+
+    await waitForCondition(
+      () => room.state.boardTiles.length === 2
+    );
+
+    const secondPublicTile = room.state.boardTiles.find(
+      (tile) => tile.id === connectingTile.id
+    )!;
+
+    assert.ok(secondPublicTile.attachment);
+
+    assert.strictEqual(
+      secondPublicTile.attachment.parentTileId,
+      openingTile.id
+    );
+
+    assert.strictEqual(
+      secondPublicTile.attachment.parentPortId,
+      selectedEnd.portId
+    );
+
+    assert.strictEqual(
+      secondPublicTile.attachment.tilePortId,
+      expectedTilePortId
+    );
+
+    // The newly created open end must expose the free tile port.
+    const newOpenEnd = Array.from(room.state.openEnds).find(
+      (end) => end.sourceTileId === connectingTile.id
+    );
+
+    assert.ok(newOpenEnd);
+    assert.strictEqual(newOpenEnd.portId, expectedFreePortId);
+
+    for (const client of clients) {
+      await client.leave();
+    }
+  });
 });

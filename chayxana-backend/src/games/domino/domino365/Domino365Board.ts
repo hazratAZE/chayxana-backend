@@ -1,9 +1,16 @@
 import type { DominoTile } from "../shared/DominoTile.js";
 
+export type Domino365PortId =
+  | "left"
+  | "right"
+  | "spinner-branch-1"
+  | "spinner-branch-2";
+
 export interface Domino365OpenEnd {
   id: string;
   value: number;
   sourceTileId: string;
+  portId: Domino365PortId;
   countsForSpinnerActivation: boolean;
 }
 
@@ -24,6 +31,13 @@ export interface Domino365PlacedTile {
   connectedEndId: string | null;
   matchedValue: number | null;
   freeValue: number | null;
+  attachment: Domino365TileAttachment | null;
+}
+
+export interface Domino365TileAttachment {
+  parentTileId: string;
+  parentPortId: Domino365PortId;
+  tilePortId: "left" | "right";
 }
 
 export interface Domino365Board {
@@ -48,12 +62,14 @@ function createOpenEnd(
   board: Domino365Board,
   value: number,
   sourceTileId: string,
+  portId: Domino365PortId,
   countsForSpinnerActivation: boolean
 ): Domino365OpenEnd {
   return {
     id: `end-${board.nextEndNumber++}`,
     value,
     sourceTileId,
+    portId,
     countsForSpinnerActivation,
   };
 }
@@ -63,6 +79,9 @@ function cloneBoard(board: Domino365Board): Domino365Board {
     tiles: board.tiles.map((item) => ({
       ...item,
       tile: { ...item.tile },
+      attachment: item.attachment
+        ? { ...item.attachment }
+        : null,
     })),
     openEnds: board.openEnds.map((end) => ({ ...end })),
     doubleCandidates: Object.fromEntries(
@@ -128,6 +147,7 @@ export function placeDomino365Tile(
       connectedEndId: null,
       matchedValue: null,
       freeValue: null,
+      attachment: null,
     });
 
     if (isDouble) {
@@ -139,8 +159,8 @@ export function placeDomino365Tile(
     }
 
     next.openEnds.push(
-      createOpenEnd(next, tile.left, tile.id, isDouble),
-      createOpenEnd(next, tile.right, tile.id, isDouble)
+      createOpenEnd(next, tile.left, tile.id, "left", isDouble),
+      createOpenEnd(next, tile.right, tile.id, "right", isDouble)
     );
 
     return next;
@@ -162,13 +182,19 @@ export function placeDomino365Tile(
 
   let matchedValue: number;
   let freeValue: number;
+  let tilePortId: "left" | "right";
+  let freePortId: "left" | "right";
 
   if (tile.left === end.value) {
     matchedValue = tile.left;
     freeValue = tile.right;
+    tilePortId = "left";
+    freePortId = "right";
   } else if (tile.right === end.value) {
     matchedValue = tile.right;
     freeValue = tile.left;
+    tilePortId = "right";
+    freePortId = "left";
   } else {
     throw new Error("Tile does not match selected end");
   }
@@ -200,12 +226,14 @@ export function placeDomino365Tile(
             next,
             candidate.value,
             candidate.tileId,
+            "spinner-branch-1",
             false
           ),
           createOpenEnd(
             next,
             candidate.value,
             candidate.tileId,
+            "spinner-branch-2",
             false
           )
         );
@@ -219,6 +247,11 @@ export function placeDomino365Tile(
     connectedEndId: endId,
     matchedValue,
     freeValue,
+    attachment: {
+      parentTileId: end.sourceTileId,
+      parentPortId: end.portId,
+      tilePortId,
+    },
   });
 
   // A newly placed double can become a spinner candidate.
@@ -232,7 +265,7 @@ export function placeDomino365Tile(
 
   // Create the new open end.
   next.openEnds.push(
-    createOpenEnd(next, freeValue, tile.id, isDouble)
+    createOpenEnd(next, freeValue, tile.id, freePortId, isDouble)
   );
 
   return next;

@@ -13,6 +13,15 @@ export const Domino365RoomPlayer = schema({
 export type Domino365RoomPlayer =
   SchemaType<typeof Domino365RoomPlayer>;
 
+export const Domino365PublicAttachment = schema({
+  parentTileId: t.string(),
+  parentPortId: t.string(),
+  tilePortId: t.string(),
+});
+
+export type Domino365PublicAttachment =
+  SchemaType<typeof Domino365PublicAttachment>;
+
 export const Domino365PublicTile = schema({
   id: t.string(),
   left: t.number(),
@@ -20,6 +29,7 @@ export const Domino365PublicTile = schema({
   connectedEndId: t.string().default(""),
   matchedValue: t.number().default(-1),
   freeValue: t.number().default(-1),
+  attachment: t.ref(Domino365PublicAttachment).optional(),
 });
 
 export type Domino365PublicTile =
@@ -30,6 +40,7 @@ export const Domino365PublicOpenEnd = schema({
   value: t.number(),
   sourceTileId: t.string(),
   countsForSpinnerActivation: t.boolean(),
+  portId: t.string().default(""),
 });
 
 export type Domino365PublicOpenEnd =

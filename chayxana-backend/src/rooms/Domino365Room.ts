@@ -6,6 +6,7 @@ import {
   Domino365RoomState,
   Domino365RoomPlayer,
   Domino365PublicTile,
+  Domino365PublicAttachment,
   Domino365PublicOpenEnd,
 } from "./schema/Domino365RoomState.js";
 
@@ -670,6 +671,21 @@ export class Domino365Room extends Room<{ state: Domino365RoomState }> {
       publicTile.matchedValue = placed.matchedValue ?? -1;
       publicTile.freeValue = placed.freeValue ?? -1;
 
+      if (placed.attachment) {
+        const attachment = new Domino365PublicAttachment();
+
+        attachment.parentTileId =
+          placed.attachment.parentTileId;
+
+        attachment.parentPortId =
+          placed.attachment.parentPortId;
+
+        attachment.tilePortId =
+          placed.attachment.tilePortId;
+
+        publicTile.attachment = attachment;
+      }
+
       this.state.boardTiles.push(publicTile);
     }
 
@@ -687,6 +703,7 @@ export class Domino365Room extends Room<{ state: Domino365RoomState }> {
       publicEnd.sourceTileId = end.sourceTileId;
       publicEnd.countsForSpinnerActivation =
         end.countsForSpinnerActivation;
+      publicEnd.portId = end.portId;
 
       this.state.openEnds.push(publicEnd);
     }

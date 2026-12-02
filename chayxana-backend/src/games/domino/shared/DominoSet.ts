@@ -1,3 +1,4 @@
+import { randomInt } from "node:crypto";
 import { createDominoTile, type DominoTile } from "./DominoTile.js";
 
 export function createDominoSet(): DominoTile[] {
@@ -14,15 +15,20 @@ export function createDominoSet(): DominoTile[] {
 
 export function shuffleDominoSet(
   tiles: DominoTile[],
-  random: () => number = Math.random
+  random?: () => number
 ): DominoTile[] {
   const shuffled = [...tiles];
 
   for (let i = shuffled.length - 1; i > 0; i--) {
-    const j = Math.floor(random() * (i + 1));
-
-    if (j < 0 || j > i) {
-      throw new Error("Invalid random number generator");
+    let j: number;
+    if (random) {
+      const value = random();
+      if (!Number.isFinite(value) || value < 0 || value >= 1) {
+        throw new Error("Random number generator must return a value in [0, 1)");
+      }
+      j = Math.floor(value * (i + 1));
+    } else {
+      j = randomInt(i + 1);
     }
 
     [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];

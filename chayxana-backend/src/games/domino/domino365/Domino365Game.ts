@@ -83,7 +83,7 @@ function validatePlayerSetup(
 export function createDomino365Game(
   playerSetup: Domino365PlayerSetup[],
   firstPlayerIndex: number,
-  random: () => number = Math.random
+  random?: () => number
 ): Domino365GameState {
   validatePlayerSetup(playerSetup);
 
@@ -95,10 +95,7 @@ export function createDomino365Game(
     throw new Error("Invalid first player index");
   }
 
-  const shuffledTiles = shuffleDominoSet(
-    createDominoSet(),
-    random
-  );
+  const shuffledTiles = shuffleDominoSet(createDominoSet(), random);
 
   const deal = dealDominoTiles(shuffledTiles, 4, 7);
 
@@ -331,7 +328,7 @@ export function passDomino365GameTurn(
 
 export function startNextDomino365Round(
   game: Domino365GameState,
-  random: () => number = Math.random
+  random?: () => number
 ): Domino365GameState {
   if (game.status === "finished") {
     throw new Error("Game has already finished");
@@ -344,10 +341,7 @@ export function startNextDomino365Round(
   const nextFirstPlayerIndex =
     (game.roundStartingPlayerIndex + 1) % 4;
 
-  const shuffledTiles = shuffleDominoSet(
-    createDominoSet(),
-    random
-  );
+  const shuffledTiles = shuffleDominoSet(createDominoSet(), random);
 
   const deal = dealDominoTiles(shuffledTiles, 4, 7);
 

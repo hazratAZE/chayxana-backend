@@ -27,7 +27,8 @@ describe("DominoSet", () => {
   });
 
   it("should deal 7 tiles to each of 4 players", () => {
-    const tiles = shuffleDominoSet(createDominoSet());
+    const fullSet = createDominoSet();
+    const tiles = shuffleDominoSet(fullSet);
 
     const result = dealDominoTiles(tiles, 4, 7);
 
@@ -38,6 +39,21 @@ describe("DominoSet", () => {
     }
 
     assert.equal(result.remaining.length, 0);
+
+    const dealt = result.hands.flat();
+    assert.equal(dealt.length, 28);
+    assert.equal(new Set(dealt.map((tile) => tile.id)).size, 28);
+    assert.deepEqual(
+      dealt.map((tile) => tile.id).sort(),
+      fullSet.map((tile) => tile.id).sort()
+    );
+  });
+
+  it("should reject an injected random source outside [0, 1)", () => {
+    assert.throws(
+      () => shuffleDominoSet(createDominoSet(), () => 1),
+      /Random number generator/
+    );
   });
 
   it("should reject an impossible deal", () => {

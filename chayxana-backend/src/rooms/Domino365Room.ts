@@ -32,6 +32,7 @@ export class Domino365Room extends Room<{ state: Domino365RoomState }> {
   private pausedTurnRemainingMs = 0;
   private pausedTurnPlayerId: string | null = null;
   private roomCleanupTimer: Delayed | null = null;
+  private turnEpoch = 0;
   // Server-daxili UID xəritəsi: sessionId -> firebase uid (Public Schema-ya çıxarılmır)
   private playerUids = new Map<string, string>();
 
@@ -74,50 +75,6 @@ export class Domino365Room extends Room<{ state: Domino365RoomState }> {
 
     // Müvəqqəti real-time mesajlaşma testi.
     this.onMessage(
-      "test_message",
-      (
-        client: Client,
-        message: { text?: string; message?: string } | string
-      ) => {
-        const rawText =
-          typeof message === "string"
-            ? message
-            : typeof message?.text === "string"
-            ? message.text
-            : typeof message?.message === "string"
-            ? message.message
-            : null;
-
-        if (!rawText) {
-          this.sendGameError(
-            client,
-            new Error("Invalid test message payload")
-          );
-          return;
-        }
-
-        const text = rawText.trim().slice(0, 200);
-        if (text.length === 0) {
-          this.sendGameError(
-            client,
-            new Error("Test message cannot be empty")
-          );
-          return;
-        }
-
-        this.broadcast(
-          "test_message",
-          {
-            sessionId: client.sessionId,
-            text,
-          },
-          { except: client }
-        );
-      }
-    );
-
-    // Oyunçu daş oynayır.
-    this.onMessage(
       "play_tile",
       (
         client: Client,
@@ -137,35 +94,7 @@ export class Domino365Room extends Room<{ state: Domino365RoomState }> {
             throw new Error("Invalid end ID");
           }
 
-          const previousGame = this.game;
-
-          this.game = playDomino365GameTile(
-            previousGame,
-            client.sessionId,
-            message.tileId,
-            message.endId
-          );
-
-          this.syncPublicState();
-
-          // Yalnız gediş edən oyunçuya yenilənmiş əl göndərilir.
-          this.sendPrivateHand(client);
-
-          this.broadcast("move_played", {
-            playerId: client.sessionId,
-            tileId: message.tileId,
-            points: this.game.lastMoveScore?.points ?? 0,
-            currentPlayerId: this.state.currentPlayerId,
-            status: this.game.status,
-          });
-
-          this.broadcastRoundResultIfNeeded();
-
-          if (this.game.status === "playing") {
-            this.startTurnTimer();
-          } else {
-            this.stopTurnTimer();
-          }
+          this.executePlay(client.sessionId, message.tileId, message.endId);
         } catch (error) {
           this.sendGameError(client, error);
         }
@@ -177,27 +106,7 @@ export class Domino365Room extends Room<{ state: Domino365RoomState }> {
       if (!this.game || this.state.status === "abandoned") return;
 
       try {
-        this.game = passDomino365GameTurn(
-          this.game,
-          client.sessionId
-        );
-
-        this.syncPublicState();
-
-        this.broadcast("turn_passed", {
-          playerId: client.sessionId,
-          currentPlayerId: this.state.currentPlayerId,
-          consecutivePasses: this.game.consecutivePasses,
-          status: this.game.status,
-        });
-
-        this.broadcastRoundResultIfNeeded();
-
-        if (this.game.status === "playing") {
-          this.startTurnTimer();
-        } else {
-          this.stopTurnTimer();
-        }
+        this.executePass(client.sessionId);
       } catch (error) {
         this.sendGameError(client, error);
       }
@@ -255,7 +164,7 @@ export class Domino365Room extends Room<{ state: Domino365RoomState }> {
 
         // Ready vəziyyətləri sıfırlanır.
         for (const roomPlayer of this.state.players) {
-          roomPlayer.ready = false;
+          roomPlayer.ready = roomPlayer.isBot;
         }
 
         this.syncPublicState();
@@ -353,8 +262,10 @@ export class Domino365Room extends Room<{ state: Domino365RoomState }> {
     const player = new Domino365RoomPlayer();
 
     player.sessionId = client.sessionId;
+    player.playerId = client.sessionId;
     player.name = name;
     player.teamId = teamId;
+    player.isBot = false;
     player.seatIndex = slot;
     player.ready = false;
     player.connected = true;
@@ -555,7 +466,7 @@ export class Domino365Room extends Room<{ state: Domino365RoomState }> {
     this.lock();
 
     const playerSetup = this.state.players.map((player) => ({
-      playerId: player.sessionId,
+      playerId: player.playerId,
       teamId: player.teamId as "A" | "B",
     }));
 
@@ -647,7 +558,7 @@ export class Domino365Room extends Room<{ state: Domino365RoomState }> {
     // Yalnız açıq oyunçu məlumatları.
     for (const publicPlayer of this.state.players) {
       const gamePlayer = game.players.find(
-        (player) => player.playerId === publicPlayer.sessionId
+        (player) => player.playerId === publicPlayer.playerId
       );
 
       if (gamePlayer) {
@@ -754,10 +665,74 @@ export class Domino365Room extends Room<{ state: Domino365RoomState }> {
     client.send("game_error", { message });
   }
 
+  protected executePlay(playerId: string, tileId: string, endId?: string, autoPlayed = false): void {
+    if (!this.game || this.state.status === "abandoned") return;
+    this.game = playDomino365GameTile(this.game, playerId, tileId, endId);
+    this.syncPublicState();
+    const client = this.clients.find((item) => item.sessionId === playerId);
+    if (client) this.sendPrivateHand(client);
+    this.broadcast("move_played", {
+      playerId, tileId,
+      points: this.game.lastMoveScore?.points ?? 0,
+      currentPlayerId: this.state.currentPlayerId,
+      status: this.game.status,
+      ...(autoPlayed ? { autoPlayed: true } : {}),
+    });
+    this.broadcastRoundResultIfNeeded();
+    if (this.game.status === "playing") this.startTurnTimer();
+    else this.stopTurnTimer();
+  }
+
+  protected executePass(playerId: string, autoPassed = false): void {
+    if (!this.game || this.state.status === "abandoned") return;
+    this.game = passDomino365GameTurn(this.game, playerId);
+    this.syncPublicState();
+    this.broadcast("turn_passed", {
+      playerId,
+      currentPlayerId: this.state.currentPlayerId,
+      consecutivePasses: this.game.consecutivePasses,
+      status: this.game.status,
+      ...(autoPassed ? { autoPassed: true } : {}),
+    });
+    this.broadcastRoundResultIfNeeded();
+    if (this.game.status === "playing") this.startTurnTimer();
+    else this.stopTurnTimer();
+  }
+
+  protected get gameState(): Domino365GameState | null { return this.game; }
+  protected get roomState(): Domino365RoomState { return this.state; }
+
+  protected onTurnTimerScheduled(_playerId: string, _epoch: number): void {}
+  protected onTurnTimerStopped(): void {}
+  protected isTurnCurrent(playerId: string, epoch: number): boolean {
+    return this.turnEpoch === epoch &&
+      this.game?.status === "playing" &&
+      this.game.players[this.game.currentPlayerIndex]?.playerId === playerId;
+  }
+
+  protected addBotPlayers(): void {
+    while (this.state.players.length < 4) {
+      const seatIndex = this.state.players.length;
+      const bot = new Domino365RoomPlayer();
+      bot.sessionId = "";
+      bot.playerId = `bot:${this.roomId}:${seatIndex}`;
+      bot.name = `Bot ${seatIndex - 1}`;
+      bot.teamId = seatIndex % 2 === 0 ? "A" : "B";
+      bot.isBot = true;
+      bot.seatIndex = seatIndex;
+      bot.ready = true;
+      bot.connected = true;
+      bot.handCount = 7;
+      this.state.players.push(bot);
+    }
+    this.startGame();
+  }
+
   private startTurnTimer(
     durationMs: number = this.turnTimeoutMs
   ): void {
     this.stopTurnTimer();
+    const epoch = this.turnEpoch;
 
     // Əvvəlki pause məlumatlarını təmizlə.
     this.pausedTurnRemainingMs = 0;
@@ -773,8 +748,12 @@ export class Domino365Room extends Room<{ state: Domino365RoomState }> {
     this.state.turnExpiresAt = Date.now() + safeDuration;
 
     this.turnTimer = this.clock.setTimeout(() => {
-      this.handleTurnTimeout();
+      this.handleTurnTimeout(epoch);
     }, safeDuration);
+    this.onTurnTimerScheduled(
+      this.game.players[this.game.currentPlayerIndex].playerId,
+      epoch
+    );
   }
 
   private pauseTurnTimer(playerId: string): void {
@@ -823,6 +802,8 @@ export class Domino365Room extends Room<{ state: Domino365RoomState }> {
   }
 
   private stopTurnTimer(): void {
+    this.turnEpoch++;
+    this.onTurnTimerStopped();
     if (this.turnTimer) {
       this.turnTimer.clear();
       this.turnTimer = null;
@@ -830,7 +811,8 @@ export class Domino365Room extends Room<{ state: Domino365RoomState }> {
     this.state.turnExpiresAt = 0;
   }
 
-  private handleTurnTimeout(): void {
+  private handleTurnTimeout(expectedEpoch = this.turnEpoch): void {
+    if (expectedEpoch !== this.turnEpoch) return;
     if (
       !this.game ||
       this.game.status !== "playing" ||
@@ -843,10 +825,6 @@ export class Domino365Room extends Room<{ state: Domino365RoomState }> {
     const currentPlayer = this.game.players[this.game.currentPlayerIndex];
     if (!currentPlayer) return;
 
-    const currentClient = this.clients.find(
-      (c) => c.sessionId === currentPlayer.playerId
-    );
-
     const playableMove = findFirstPlayableDomino365Move(
       this.game.board,
       currentPlayer.hand
@@ -854,60 +832,18 @@ export class Domino365Room extends Room<{ state: Domino365RoomState }> {
 
     if (playableMove) {
       try {
-        this.game = playDomino365GameTile(
-          this.game,
-          currentPlayer.playerId,
-          playableMove.tileId,
-          playableMove.endId
-        );
-
-        this.syncPublicState();
-
-        if (currentClient) {
-          this.sendPrivateHand(currentClient);
-        }
-
-        this.broadcast("move_played", {
-          playerId: currentPlayer.playerId,
-          tileId: playableMove.tileId,
-          points: this.game.lastMoveScore?.points ?? 0,
-          currentPlayerId: this.state.currentPlayerId,
-          status: this.game.status,
-          autoPlayed: true,
-        });
-
-        this.broadcastRoundResultIfNeeded();
+        this.executePlay(currentPlayer.playerId, playableMove.tileId, playableMove.endId, true);
       } catch (error) {
         console.error("Auto play error:", error);
       }
     } else {
       try {
-        this.game = passDomino365GameTurn(
-          this.game,
-          currentPlayer.playerId
-        );
-
-        this.syncPublicState();
-
-        this.broadcast("turn_passed", {
-          playerId: currentPlayer.playerId,
-          currentPlayerId: this.state.currentPlayerId,
-          consecutivePasses: this.game.consecutivePasses,
-          status: this.game.status,
-          autoPassed: true,
-        });
-
-        this.broadcastRoundResultIfNeeded();
+        this.executePass(currentPlayer.playerId, true);
       } catch (error) {
         console.error("Auto pass error:", error);
       }
     }
 
-    if (this.game && this.game.status === "playing") {
-      this.startTurnTimer();
-    } else {
-      this.stopTurnTimer();
-    }
   }
 
   private scheduleRoomDisposal(delayMs: number): void {

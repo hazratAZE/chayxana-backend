@@ -14,7 +14,7 @@
     "loadtest": "tsx loadtest/example.ts --room my_room --numClients 2",
     "build": "npm run clean && tsc -p tsconfig.build.json",
     "clean": "rimraf build",
-    "test": "mocha -r tsx \"test/**/*.test.ts\" --exit --timeout 15000",
+    "test": "npm run test:compile && mocha \"build-test/test/**/*.test.js\" --exit --timeout 15000",
     "test:compile": "rimraf build-test && tsc -p tsconfig.test.json",
     "test:domino365-board": "npm run test:compile && mocha \"build-test/test/domino/Domino365Board.test.js\" --exit --timeout 15000"
   },

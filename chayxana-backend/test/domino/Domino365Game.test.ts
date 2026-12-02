@@ -42,6 +42,10 @@ describe("Domino365Game", () => {
     assert.equal(game.players[2].hand.length, 7);
     assert.equal(game.players[3].hand.length, 7);
 
+    const dealtTiles = game.players.flatMap((player) => player.hand);
+    assert.equal(dealtTiles.length, 28);
+    assert.equal(new Set(dealtTiles.map((item) => item.id)).size, 28);
+
     assert.equal(game.board.tiles.length, 0);
     assert.equal(game.status, "playing");
   });

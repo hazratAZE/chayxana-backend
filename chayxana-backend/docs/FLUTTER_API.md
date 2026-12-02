@@ -16,8 +16,16 @@ Sənəd birbaşa serverin mövcud mənbə kodları əsasında yoxlanılmış və
 ### 1.1 Əsas Məlumatlar
 - **Protokol:** WebSocket (`ws://` lokal development, `wss://` production)
 - **Host / Port:** `ws://<SERVER_IP>:2568` (development üçün susmaya görə port 2568-dir)
-- **Room adı:** `domino365`
+- **Room adlari:** `domino365` (yalniz real oyuncular) ve `domino365-bots` (2 real oyuncu + 2 server botu).
 - **Backend Colyseus Versiyası:** `0.18.2`
+
+### 1.1.1 Bot rejimi (Production)
+
+`domino365-bots` real istifadəçilər üçün daimi otaqdır. Client bu otağa `joinOrCreate("domino365-bots", {"name": playerName})` ilə qoşulur. İki real oyunçu daxil olduqda server boş iki yeri botlarla doldurub oyunu başladır. Oturacaq/komanda sırası A/B/A/B-dir: insan, insan, bot, bot. Normal `domino365` otağında bot yaranmır.
+
+Bot qərarlarını yalnız backend verir. Botun əli serverdə qalır; bot üçün Colyseus client və `your_hand` mesajı yoxdur. `players` state-indəki bot `isBot: true`, boş `sessionId` və ayrıca `playerId` ilə göstərilir. İnsan üçün `playerId == sessionId`. Flutter cari oyunçunu `currentPlayerId == playerId` ilə tapmalıdır. Bot növbəsində client `play_tile`/`pass_turn` göndərmir; server legal hərəkəti seçir, eyni oyun mühərrikində yoxlayır və `move_played`/`turn_passed` yayımlayır.
+
+`DISABLE_DOMINO365_BOTS=true` yalnız təcili söndürmə üçündür. Standart konfiqurasiyada otaq aktivdir; bu seçim `NODE_ENV`-dən asılı deyil.
 
 ### 1.2 Matchmaking Davranışı
 Backend `app.config.ts` faylında otağın qeydiyyatı:
@@ -53,7 +61,7 @@ Colyseus State serverdən bütün oyunçulara avtomatik sinxronlaşdırılır (s
 | `openEnds` | `Array<Domino365PublicOpenEnd>` | `[]` | Daş qoşula biləcək açıq ucların siyahısı |
 | `scoreA` | `number` | `0` | A Komandasının ümumi xalı |
 | `scoreB` | `number` | `0` | B Komandasının ümumi xalı |
-| `currentPlayerId` | `string` | `""` | Cari növbəsi olan oyunçunun `sessionId`-si (yalnız `playing` statusunda aktiv olur) |
+| `currentPlayerId` | `string` | `""` | Cari oyuncunun `playerId`-si; insan ucun `sessionId` ile eynidir, bot ucun bot `playerId`-sidir. |
 | `roundNumber` | `number` | `1` | Cari raundun nömrəsi (1-dən başlayır) |
 | `consecutivePasses` | `number` | `0` | Ardıcıl edilmiş pasların sayı (4-ə çatarsa, raund bloklanır) |
 | `endgameMode` | `boolean` | `false` | Komandalardan hər hansı biri 300 xala çatdıqda `true` olur (əl sonu bonus xallarını ləğv edir) |
@@ -70,7 +78,10 @@ Colyseus State serverdən bütün oyunçulara avtomatik sinxronlaşdırılır (s
 #### `Domino365RoomPlayer`
 | Sahə | Tip | İzah |
 |---|---|---|
-| `sessionId` | `string` | Oyunçunun unikal Colyseus client `sessionId`-si |
+| `sessionId` | `string` | Real oyunçunun Colyseus `sessionId`-si; bot ucun bos setirdir. |
+| `playerId` | `string` | Oyun mühərrikində istifadə olunan ID; insan ucun `sessionId`, bot ucun serverin yaratdığı bot ID-sidir. |
+| `isBot` | `boolean` | `true` olduqda server idarə edən botdur. |
+| `seatIndex` | `number` | Seat index (0-3). |
 | `name` | `string` | Oyunçunun görünən adı (maksimum 20 simvol) |
 | `teamId` | `string` | Oyunçunun komandası: `"A"` (oturacaq 0 və 2) və ya `"B"` (oturacaq 1 və 3) |
 | `ready` | `boolean` | Raund bitdikdən sonra növbəti raunda hazır olub-olmaması |
@@ -113,7 +124,8 @@ Domino oyununda hər kəsin öz daşı məxfi saxlanmalıdır:
 ## 4. Müştəridən Serverə Göndərilən Mesajlar (Client-to-Server)
 
 Flutter tətbiqi bu mesajları `room.send(type, payload)` vasitəsilə göndərir.
-Backend kodunda cəmi **5 ədəd** `this.onMessage` handler-i mövcuddur:
+`test_message` debug handler-i server otaqlarinda qeydiyyatda deyil; namelum mesaj tipi gonderilse Colyseus client-i ayira biler. Demo endpoint, monitor ve playground yalniz `ENABLE_DEV_TOOLS=true` ve `NODE_ENV!=production` olduqda acilir.
+Backend kodunda cəmi 6 public `this.onMessage` handler-i mövcuddur (`set_name`, `get_hand`, `get_waiting_room`, `play_tile`, `pass_turn`, `ready`). `test_message` Production otaqlarinda qeydiyyatda deyil.
 
 ### 4.1 `set_name` (`Domino365Room.ts:33-51`)
 Oyunçu adını təyin edir və ya dəyişir (yalnız `waiting` statusunda qəbul edilir).
@@ -171,14 +183,13 @@ Raund başa çatdıqdan sonra növbəti raunda başlamağa hazır olduğunu bild
 - **Qaydalar:**
   - Yalnız `state.status === "round_ended"` olduqda qəbul edilir.
   - Oyun `finished` olubsa və ya raund hələ davam edirsə, xəta atır.
-  - 4 oyunçunun hamısı `ready` göndərdikdə avtomatik yeni raund başlayır.
+  - `domino365` otaqinda 4 real oyuncu, `domino365-bots` otaqinda ise yalniz 2 real oyuncu `ready` gondermelidir; botlar avtomatik hazir sayilir.
 
 ---
 
 ## 5. Serverdən Müştəriyə Göndərilən Hadisələr (Server-to-Client Events)
 
 Flutter tətbiqi bu hadisələri `room.onMessage(type, (data) { ... })` vasitəsilə dinləyir.
-Backend kodunda cəmi **15 ədəd** hadisə mövcuddur (2 unicast + 13 broadcast):
 
 ### 5.1 Şəxsi Hadisələr (Direct / Unicast — `client.send`)
 
@@ -370,7 +381,7 @@ stateDiagram-v2
     playing --> playing: play_tile / pass_turn (turn timer 25s)
     
     playing --> round_ended: Oyunçunun daşları bitir və ya 4 ardıcıl pas
-    round_ended --> playing: Bütün 4 oyunçu ready göndərdikdə
+    round_ended --> playing: domino365 room: 4 real users ready; domino365-bots: 2 real users ready (bots ready automatically)
     round_ended --> finished: Komandalardan biri 365 xala çatdıqda
     
     playing --> abandoned: Oyunçu çıxdıqda və ya 30s reconnect timeout
@@ -442,12 +453,12 @@ class Domino365Service {
 
   List<Map<String, dynamic>> myHand = [];
 
-  Future<void> connect({required String serverUrl, required String playerName}) async {
+  Future<void> connect({required String serverUrl, required String playerName, String roomName = "domino365"}) async {
     _client = Client(serverUrl);
 
     try {
       // 1. Otağa qoşulma və ya yeni otaq yaratma
-      _room = await _client!.joinOrCreate("domino365", {
+      _room = await _client!.joinOrCreate(roomName, {
         "name": playerName,
       });
 
@@ -565,8 +576,8 @@ class Domino365Service {
 
 | Kateqoriya | Sənəddəki Say | Real Kodda Say | Uyğunluq |
 |---|---|---|---|
-| **Client Messages** | 5 | 5 (`set_name`, `get_hand`, `play_tile`, `pass_turn`, `ready`) | ✅ 100% təsdiqləndi |
+| **Client Messages** | 6 | 6 (`set_name`, `get_hand`, `get_waiting_room`, `play_tile`, `pass_turn`, `ready`) | Verified |
 | **Server Direct Events** | 2 | 2 (`your_hand`, `game_error`) | ✅ 100% təsdiqləndi |
 | **Server Broadcast Events** | 13 | 13 (`player_joined`, `player_left`, `waiting_room_updated`, `game_started`, `move_played`, `turn_passed`, `player_ready`, `round_started`, `round_ended`, `game_finished`, `player_disconnected`, `player_reconnected`, `game_abandoned`) | ✅ 100% təsdiqləndi |
-| **State Fields** | 15 | 15 (`status`, `players`, `boardTiles`, `openEnds`, `scoreA`, `scoreB`, `currentPlayerId`, `roundNumber`, `consecutivePasses`, `endgameMode`, `spinnerActive`, `spinnerTileId`, `spinnerValue`, `winnerTeamId`, `turnExpiresAt`) | ✅ 100% təsdiqləndi |
-| **Backend Testləri** | 78 test | 78 test keçir | ✅ 100% keçir |
+| **State Fields** | 15 room fields | Room fields plus player subfields (`sessionId`, `playerId`, `isBot`) | Verified |
+| **Backend Tests** | 114 | 114 passing | Verified |

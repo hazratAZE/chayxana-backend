@@ -2,8 +2,10 @@ import { schema, t, type SchemaType } from "@colyseus/schema";
 
 export const Domino365RoomPlayer = schema({
   sessionId: t.string(),
+  playerId: t.string().default(""),
   name: t.string(),
   teamId: t.string(),
+  isBot: t.boolean().default(false),
   seatIndex: t.number().default(0),
   ready: t.boolean().default(false),
   connected: t.boolean().default(true),

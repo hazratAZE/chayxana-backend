@@ -12,60 +12,78 @@ import {
  */
 import { DominoRoom } from "./rooms/DominoRoom.js";
 import { Domino365Room } from "./rooms/Domino365Room.js";
+import { Domino365BotsRoom } from "./rooms/Domino365BotsRoom.js";
 
-const server = defineServer({
+export function isDomino365BotsDisabled(
+  env: NodeJS.ProcessEnv = process.env
+): boolean {
+  return env.DISABLE_DOMINO365_BOTS === "true";
+}
 
-  /**
-   * Define your room handlers:
-   */
-  rooms: {
-    domino: defineRoom(DominoRoom)
-      .sortBy({ clients: -1 }),
+export function areDevToolsEnabled(
+  env: NodeJS.ProcessEnv = process.env
+): boolean {
+  return env.NODE_ENV !== "production" && env.ENABLE_DEV_TOOLS === "true";
+}
 
-    domino365: defineRoom(Domino365Room)
-      .sortBy({ clients: -1 }),
-  },
+export function createAppConfig(enableBotRoom = !isDomino365BotsDisabled()) {
+  const enableDevTools = areDevToolsEnabled();
+  return defineServer({
+    /**
+     * Define your room handlers:
+     */
+    rooms: {
+      domino: defineRoom(DominoRoom)
+        .sortBy({ clients: -1 }),
 
-  /**
-   * Experimental: Define API routes. Built-in integration with the "playground" and SDK.
-   *
-   * Usage from SDK:
-   *   client.http.get("/api/hello").then((response) => {})
-   *
-   */
-  routes: createRouter({
-    api_hello: createEndpoint("/api/hello", { method: "GET" }, async (ctx) => {
-      return { message: "Hello World" };
-    }),
-  }),
+      domino365: defineRoom(Domino365Room)
+        .sortBy({ clients: -1 }),
 
-  /**
-   * Bind your custom express routes here:
-   * Read more: https://expressjs.com/en/starter/basic-routing.html
-   */
-  express: (app) => {
-
-    app.get("/hi", (req, res) => {
-      res.send("It's time to kick ass and chew bubblegum!");
-    });
+      ...(enableBotRoom
+        ? {
+            "domino365-bots": defineRoom(Domino365BotsRoom)
+              .sortBy({ clients: -1 }),
+          }
+        : {}),
+    },
 
     /**
-     * Use @colyseus/monitor
-     * If you expose it in production, make sure to protect it with a password:
-     * https://docs.colyseus.io/tools/monitoring#password-protection
+     * Keep the sample API route available only in non-production deployments.
      */
-    if (process.env.NODE_ENV !== "production") {
-      app.use("/monitor", monitor());
-    }
+    routes: createRouter(
+      enableDevTools
+        ? {
+            api_hello: createEndpoint(
+              "/api/hello",
+              { method: "GET" },
+              async () => ({ message: "Hello World" })
+            ),
+          }
+        : {}
+    ),
 
     /**
-     * Use @colyseus/playground
-     * (It is not recommended to expose this route in a production environment)
+     * Bind custom Express routes here.
      */
-    if (process.env.NODE_ENV !== "production") {
-      app.use("/", playground());
-    }
-  }
-});
+    express: (app) => {
+      if (enableDevTools) {
+        app.get("/hi", (_req, res) => {
+          res.send("It's time to kick ass and chew bubblegum!");
+        });
+      }
+
+      /** Monitor and playground are development-only tools. */
+      if (enableDevTools) {
+        app.use("/monitor", monitor());
+      }
+
+      if (enableDevTools) {
+        app.use("/", playground());
+      }
+    },
+  });
+}
+
+const server = createAppConfig();
 
 export default server;

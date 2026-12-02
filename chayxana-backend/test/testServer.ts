@@ -1,8 +1,8 @@
 import { ColyseusTestServer, boot } from "@colyseus/testing";
-import appConfig from "../src/app.config.js";
+import { createAppConfig } from "../src/app.config.js";
 import { setTokenVerifier, type TokenVerifier } from "../src/services/firebase.js";
 
-let testServer: ColyseusTestServer<typeof appConfig> | null = null;
+let testServer: ColyseusTestServer<any> | null = null;
 let mockCounter = 0;
 
 export const defaultMockVerifier: TokenVerifier = async (token, options) => {
@@ -29,10 +29,10 @@ export function resetMockAuth(): void {
   setTokenVerifier(defaultMockVerifier);
 }
 
-export async function getTestServer(): Promise<ColyseusTestServer<typeof appConfig>> {
+export async function getTestServer(): Promise<ColyseusTestServer<any>> {
   if (!testServer) {
     setTokenVerifier(defaultMockVerifier);
-    testServer = await boot(appConfig);
+    testServer = await boot(createAppConfig(true));
   }
   return testServer;
 }

@@ -2,10 +2,8 @@
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "outDir": "build-test",
-    "rootDir": "."
+    "rootDir": ".",
+    "noImplicitAny": false
   },
-  "include": [
-    "test/domino/Domino365Board.test.ts",
-    "test/Domino365.integration.test.ts"
-  ]
+  "include": ["test/**/*.test.ts"]
 }

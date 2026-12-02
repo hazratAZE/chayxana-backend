@@ -6,6 +6,7 @@ import appConfig, {
   isDomino365BotsDisabled,
 } from "../src/app.config.js";
 import { Domino365RoomState } from "../src/rooms/schema/Domino365RoomState.js";
+import { findFirstPlayableDomino365Move } from "../src/games/domino/domino365/Domino365Game.js";
 import { getTestServer, resetMockAuth } from "./testServer.js";
 
 const waitFor = async (condition: () => boolean, timeoutMs = 3000) => {
@@ -182,6 +183,116 @@ describe("Domino 365 bot room", () => {
     await waitFor(() => room.state.roundNumber === 2);
     assert.strictEqual(room.state.status, "playing");
     for (const client of clients) await client.leave();
+  });
+
+  it("completes a real bot round once, reconnects a human, and continues into the next round", async () => {
+    const { room, clients } = await createBotGame();
+    const internal = room as any;
+    const liveClients: any[] = [...clients];
+    const roundEndedCounts = [0, 0];
+    let botActions = 0;
+    let humanActions = 0;
+
+    const observe = (client: any, index: number) => {
+      client.onMessage("round_ended", () => roundEndedCounts[index]++);
+      client.onMessage("move_played", (event: any) => {
+        if (String(event.playerId).startsWith("bot:")) botActions++;
+        else humanActions++;
+      });
+      client.onMessage("turn_passed", (event: any) => {
+        if (String(event.playerId).startsWith("bot:")) botActions++;
+        else humanActions++;
+      });
+    };
+    liveClients.forEach(observe);
+
+    const reconnectHumanOnTurn = async () => {
+      const human = liveClients[0];
+      const seat = room.state.players[0].seatIndex;
+      const team = room.state.players[0].teamId;
+      const sessionId = human.sessionId;
+      const token = human.reconnectionToken;
+      await human.leave(false);
+      await waitFor(() => room.state.players[0].connected === false);
+      assert.equal(room.state.turnExpiresAt, 0);
+      const reconnected = await colyseus.sdk.reconnect(token);
+      liveClients[0] = reconnected;
+      observe(reconnected, 0);
+      await waitFor(() => room.state.players[0].connected === true);
+      assert.equal(reconnected.sessionId, sessionId);
+      assert.equal(room.state.players[0].seatIndex, seat);
+      assert.equal(room.state.players[0].teamId, team);
+      assert.ok(room.state.turnExpiresAt > 0);
+    };
+
+    let reconnected = false;
+    const driveUntilRoundEnds = async () => {
+      const deadline = Date.now() + 20_000;
+      while (room.state.status === "playing") {
+        if (Date.now() > deadline) throw new Error("Timed out waiting for full round");
+        const game = internal.game;
+        const player = game.players[game.currentPlayerIndex];
+        const humanIndex = liveClients.findIndex((client) => client.sessionId === player.playerId);
+        if (humanIndex >= 0) {
+          if (!reconnected && humanIndex === 0) {
+            await reconnectHumanOnTurn();
+            reconnected = true;
+          }
+          const move = findFirstPlayableDomino365Move(game.board, player.hand);
+          if (move) liveClients[humanIndex].send("play_tile", { tileId: move.tileId, endId: move.endId });
+          else liveClients[humanIndex].send("pass_turn");
+        }
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+    };
+
+    // Make a short but valid sequence of turns through room handlers; bots still choose
+    // their moves normally and the engine decides when the round is actually over.
+    internal.turnTimeoutMs = 2500;
+    await driveUntilRoundEnds();
+    assert.equal(room.state.status, "round_ended");
+    assert.equal(reconnected, true);
+    await waitFor(() => roundEndedCounts[0] === 1 && roundEndedCounts[1] === 1);
+    assert.equal(roundEndedCounts[0], 1);
+    assert.equal(roundEndedCounts[1], 1);
+    assert.ok(botActions > 0);
+
+    const settledScores = { A: room.state.scoreA, B: room.state.scoreB };
+    const oldEpoch = internal.turnEpoch - 1;
+    assert.throws(
+      () => internal.executePass(room.state.currentPlayerId),
+      /Game is not currently playing/
+    );
+    internal.handleTurnTimeout(oldEpoch);
+    assert.deepEqual({ A: room.state.scoreA, B: room.state.scoreB }, settledScores);
+    assert.equal(roundEndedCounts[0], 1);
+    assert.equal(roundEndedCounts[1], 1);
+
+    assert.equal(room.state.players[2].ready, true);
+    assert.equal(room.state.players[3].ready, true);
+    liveClients[0].send("ready");
+    liveClients[1].send("ready");
+    await waitFor(() => room.state.roundNumber === 2);
+    assert.equal(room.state.status, "playing");
+    assert.deepEqual({ A: room.state.scoreA, B: room.state.scoreB }, settledScores);
+
+    const botActionsBeforeRoundTwo = botActions;
+    const humanActionsBeforeRoundTwo = humanActions;
+    const roundTwoDeadline = Date.now() + 5000;
+    while (botActions === botActionsBeforeRoundTwo && Date.now() < roundTwoDeadline) {
+      const game = internal.game;
+      const player = game.players[game.currentPlayerIndex];
+      const humanIndex = liveClients.findIndex((client) => client.sessionId === player.playerId);
+      if (humanIndex >= 0) {
+        const move = findFirstPlayableDomino365Move(game.board, player.hand);
+        if (move) liveClients[humanIndex].send("play_tile", { tileId: move.tileId, endId: move.endId });
+        else liveClients[humanIndex].send("pass_turn");
+      }
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    assert.ok(botActions > botActionsBeforeRoundTwo, "bots should act in the next round");
+    assert.ok(humanActions > humanActionsBeforeRoundTwo, "a real player should act in the next round");
+    for (const client of liveClients) await client.leave();
   });
 
   it("normal domino365 rooms contain no bots", async () => {

@@ -2,6 +2,7 @@ import assert from "assert";
 
 import {
   createDomino365Game,
+  findFirstPlayableDomino365Move,
   getDomino365CurrentPlayer,
   playDomino365GameTile,
   passDomino365GameTurn,
@@ -16,6 +17,7 @@ import {
 import type { Domino365GameState } from "../../src/games/domino/domino365/Domino365Game.js";
 
 import type { DominoTile } from "../../src/games/domino/shared/DominoTile.js";
+import { createDominoSet } from "../../src/games/domino/shared/DominoSet.js";
 
 const setup = [
   { playerId: "p1", teamId: "A" as const },
@@ -30,6 +32,18 @@ function tile(left: number, right: number): DominoTile {
     left,
     right,
   };
+}
+
+function assertCompleteDominoInventory(game: Domino365GameState): void {
+  const handTiles = game.players.flatMap((player) => player.hand);
+  const boardTiles = game.board.tiles.map((placed) => placed.tile);
+  const allTiles = [...handTiles, ...boardTiles];
+  const allIds = allTiles.map((item) => item.id);
+  const expectedIds = createDominoSet().map((item) => item.id).sort();
+
+  assert.equal(allTiles.length, 28, "all 28 tiles must remain in hands or on board");
+  assert.equal(new Set(allIds).size, 28, "a tile must not be duplicated between hands and board");
+  assert.deepEqual([...allIds].sort(), expectedIds, "no standard tile may be missing or replaced");
 }
 
 describe("Domino365Game", () => {
@@ -48,6 +62,37 @@ describe("Domino365Game", () => {
 
     assert.equal(game.board.tiles.length, 0);
     assert.equal(game.status, "playing");
+  });
+
+  it("should preserve the complete unique tile inventory through a full round", () => {
+    let game = createDomino365Game(setup, 0, () => 0);
+    let successfulMoves = 0;
+
+    assertCompleteDominoInventory(game);
+
+    while (game.status === "playing") {
+      const currentPlayer = getDomino365CurrentPlayer(game);
+      const move = findFirstPlayableDomino365Move(game.board, currentPlayer.hand);
+
+      if (move) {
+        game = playDomino365GameTile(
+          game,
+          currentPlayer.playerId,
+          move.tileId,
+          move.endId
+        );
+        successfulMoves++;
+        assertCompleteDominoInventory(game);
+      } else {
+        game = passDomino365GameTurn(game, currentPlayer.playerId);
+        assertCompleteDominoInventory(game);
+      }
+    }
+
+    assert.ok(successfulMoves > 1, "the round should include several successful moves");
+    assert.ok(game.roundResult, "the game engine should produce a round result");
+    assert.ok(game.status === "round_ended" || game.status === "finished");
+    assertCompleteDominoInventory(game);
   });
 
   it("should select the configured first player", () => {
@@ -148,7 +193,7 @@ describe("Domino365Game", () => {
       board: placeDomino365Tile(board, tile(0, 1)),
       players: game.players.map((player) => ({
         ...player,
-        hand: [tile(6, 6)],
+        hand: [{ ...tile(6, 6), id: `${player.playerId}-6-6` }],
       })),
     };
 

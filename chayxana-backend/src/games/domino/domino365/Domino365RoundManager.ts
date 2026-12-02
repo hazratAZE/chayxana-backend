@@ -69,9 +69,15 @@ function calculateTeamRemainingPips(
   players: Domino365RoundPlayer[]
 ): { A: number; B: number } {
   const result = { A: 0, B: 0 };
+  const tileIds = new Set<string>();
 
   for (const player of players) {
     for (const tile of player.hand) {
+      if (!tile.id || tileIds.has(tile.id)) {
+        throw new Error("Duplicate domino tile ID");
+      }
+      tileIds.add(tile.id);
+
       if (
         !Number.isInteger(tile.left) ||
         !Number.isInteger(tile.right) ||
@@ -204,14 +210,20 @@ export function settleDomino365Round(
   const teamAReachedTarget = scores.A >= 365;
   const teamBReachedTarget = scores.B >= 365;
 
+  const bothTeamsReachedTarget =
+    teamAReachedTarget && teamBReachedTarget;
+
+  // If both teams reach 365 in the same round, only a higher score wins.
+  // A tie remains an active match and proceeds to another ready-gated round.
   const sessionEnded =
-    teamAReachedTarget || teamBReachedTarget;
+    (teamAReachedTarget || teamBReachedTarget) &&
+    (!bothTeamsReachedTarget || scores.A !== scores.B);
 
   let sessionWinnerTeamId: Domino365TeamId | null = null;
 
-  if (teamAReachedTarget && !teamBReachedTarget) {
+  if (sessionEnded && scores.A > scores.B) {
     sessionWinnerTeamId = "A";
-  } else if (teamBReachedTarget && !teamAReachedTarget) {
+  } else if (sessionEnded && scores.B > scores.A) {
     sessionWinnerTeamId = "B";
   }
 
@@ -222,8 +234,7 @@ export function settleDomino365Round(
     endgameMode,
     sessionEnded,
     sessionWinnerTeamId,
-    bothTeamsReachedTarget:
-      teamAReachedTarget && teamBReachedTarget,
+    bothTeamsReachedTarget,
     bonusReason,
   };
 }

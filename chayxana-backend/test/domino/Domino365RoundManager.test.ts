@@ -8,9 +8,12 @@ import {
 
 import type { DominoTile } from "../../src/games/domino/shared/DominoTile.js";
 
+let tileIdCounter = 0;
+
 function tile(left: number, right: number): DominoTile {
+  const id = `${left}-${right}-${tileIdCounter++}`;
   return {
-    id: `${left}-${right}`,
+    id,
     left,
     right,
   };
@@ -155,6 +158,61 @@ describe("Domino365RoundManager", () => {
     assert.equal(result.scores.A, 365);
     assert.equal(result.sessionEnded, true);
     assert.equal(result.sessionWinnerTeamId, "A");
+  });
+
+  it("should continue to an extra round when both teams reach 365 tied", () => {
+    const input = createInput(
+      [
+        player("p1", "A", []),
+        player("p2", "A", []),
+        player("p3", "B", []),
+        player("p4", "B", []),
+      ],
+      { type: "player_finished", playerId: "p1" },
+      { A: 400, B: 400 },
+      true
+    );
+
+    const result = settleDomino365Round(input);
+
+    assert.equal(result.sessionEnded, false);
+    assert.equal(result.sessionWinnerTeamId, null);
+    assert.equal(result.bothTeamsReachedTarget, true);
+  });
+
+  it("should award the higher-scoring team when both teams reach 365", () => {
+    const input = createInput(
+      [
+        player("p1", "A", []),
+        player("p2", "A", []),
+        player("p3", "B", []),
+        player("p4", "B", []),
+      ],
+      { type: "player_finished", playerId: "p1" },
+      { A: 405, B: 400 },
+      true
+    );
+
+    const result = settleDomino365Round(input);
+
+    assert.equal(result.sessionEnded, true);
+    assert.equal(result.sessionWinnerTeamId, "A");
+    assert.equal(result.bothTeamsReachedTarget, true);
+  });
+
+  it("should reject a tile ID repeated across players' hands", () => {
+    const duplicatedTile = tile(1, 2);
+    const input = createInput(
+      [
+        player("p1", "A", [duplicatedTile]),
+        player("p2", "A", [{ ...duplicatedTile }]),
+        player("p3", "B", []),
+        player("p4", "B", []),
+      ],
+      { type: "blocked" }
+    );
+
+    assert.throws(() => settleDomino365Round(input), /Duplicate domino tile ID/);
   });
 
   it("should reject a finishing player who still has tiles", () => {

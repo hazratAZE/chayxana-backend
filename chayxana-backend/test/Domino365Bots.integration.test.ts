@@ -84,10 +84,11 @@ describe("Domino 365 bot room", () => {
 
       const registeredPaths: string[] = [];
       production.options.express({
+        post: (path: string) => registeredPaths.push(`POST ${path}`),
         get: (path: string) => registeredPaths.push(path),
         use: (path: string) => registeredPaths.push(path),
       });
-      assert.deepStrictEqual(registeredPaths, []);
+      assert.deepStrictEqual(registeredPaths, ["POST /api/wallet/initialize"]);
     } finally {
       if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
       else process.env.NODE_ENV = previousNodeEnv;

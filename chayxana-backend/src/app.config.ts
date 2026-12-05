@@ -13,6 +13,7 @@ import {
 import { DominoRoom } from "./rooms/DominoRoom.js";
 import { Domino365Room } from "./rooms/Domino365Room.js";
 import { Domino365BotsRoom } from "./rooms/Domino365BotsRoom.js";
+import { registerWalletRoutes } from "./routes/wallet.js";
 
 export function isDomino365BotsDisabled(
   env: NodeJS.ProcessEnv = process.env
@@ -66,6 +67,7 @@ export function createAppConfig(enableBotRoom = !isDomino365BotsDisabled()) {
      * Bind custom Express routes here.
      */
     express: (app) => {
+      registerWalletRoutes(app);
       if (enableDevTools) {
         app.get("/hi", (_req, res) => {
           res.send("It's time to kick ass and chew bubblegum!");

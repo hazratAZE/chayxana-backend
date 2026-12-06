@@ -16,7 +16,9 @@
     "clean": "rimraf build",
     "test": "npm run test:compile && mocha \"build-test/test/**/*.test.js\" --exit --timeout 15000",
     "test:compile": "rimraf build-test && tsc -p tsconfig.test.json",
-    "test:domino365-board": "npm run test:compile && mocha \"build-test/test/domino/Domino365Board.test.js\" --exit --timeout 15000"
+    "test:domino365-board": "npm run test:compile && mocha \"build-test/test/domino/Domino365Board.test.js\" --exit --timeout 15000",
+    "test:daily-rewards:emulator": "firebase emulators:exec --only firestore --project demo-daily-rewards \"npm run test:daily-rewards:emulator:connected\"",
+    "test:daily-rewards:emulator:connected": "npm run test:compile && node scripts/assert-daily-reward-emulator.js && mocha build-test/test/dailyRewards.firestore-emulator.test.js --exit --timeout 60000"
   },
   "author": "",
   "license": "UNLICENSED",

@@ -10,8 +10,8 @@ function getBotMoveDelayMs(): number {
 export class Domino365BotsRoom extends Domino365Room {
   private botTimer: Delayed | null = null;
 
-  onJoin(client: Client, options: { name?: string }, auth?: any): void {
-    super.onJoin(client, options, auth);
+  async onJoin(client: Client, options: { name?: string }, auth?: any): Promise<void> {
+    await super.onJoin(client, options, auth);
     const humans = this.roomState.players.filter((player) => !player.isBot);
     if (humans.length === 2 && this.roomState.players.length === 2) {
       this.addBotPlayers();

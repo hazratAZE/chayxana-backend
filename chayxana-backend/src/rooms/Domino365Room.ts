@@ -18,6 +18,11 @@ import {
   findFirstPlayableDomino365Move,
   type Domino365GameState,
 } from "../games/domino/domino365/Domino365Game.js";
+import {
+  DOMINO365_ALLOWED_STAKES,
+  DOMINO365_ROOM_TYPE,
+  type Domino365ListingMetadata,
+} from "./Domino365RoomListing.js";
 
 function maskUid(uid: string | undefined): string {
   if (!uid) return "unknown";
@@ -25,10 +30,15 @@ function maskUid(uid: string | undefined): string {
   return uid.slice(0, 4) + "..." + uid.slice(-4);
 }
 
-export class Domino365Room extends Room<{ state: Domino365RoomState }> {
+export class Domino365Room extends Room<{
+  state: Domino365RoomState;
+  metadata: Domino365ListingMetadata;
+}> {
   private game: Domino365GameState | null = null;
   private turnTimer: Delayed | null = null;
   private readonly turnTimeoutMs = 25000;
+  private stake = 0;
+  private listingUpdate: Promise<void> = Promise.resolve();
   private pausedTurnRemainingMs = 0;
   private pausedTurnPlayerId: string | null = null;
   private roomCleanupTimer: Delayed | null = null;
@@ -36,11 +46,23 @@ export class Domino365Room extends Room<{ state: Domino365RoomState }> {
   // Server-daxili UID xəritəsi: sessionId -> firebase uid (Public Schema-ya çıxarılmır)
   private playerUids = new Map<string, string>();
 
-  onCreate(): void {
+  async onCreate(options: { stake?: unknown } = {}): Promise<void> {
     console.log("Domino365 Room created:", this.roomId);
 
     this.setState(new Domino365RoomState());
     this.maxClients = 4;
+
+    if (this.roomName === DOMINO365_ROOM_TYPE) {
+      this.stake = this.validateStake(options.stake);
+      await this.setMatchmaking({
+        metadata: this.getListingMetadata(),
+        private: false,
+        unlisted: false,
+      });
+    } else {
+      // The debug bot room remains matchable, but is not a public listing.
+      await this.setMatchmaking({ unlisted: true });
+    }
 
     this.onMessage(
       "set_name",
@@ -211,11 +233,11 @@ export class Domino365Room extends Room<{ state: Domino365RoomState }> {
     }
   }
 
-  onJoin(
+  async onJoin(
     client: Client,
     options: { name?: string },
     auth?: AuthUser
-  ): void {
+  ): Promise<void> {
     console.log(
       "Domino365 Player joined:",
       client.sessionId,
@@ -288,6 +310,7 @@ export class Domino365Room extends Room<{ state: Domino365RoomState }> {
     this.broadcastWaitingRoomUpdated();
 
     this.checkAndStartGameIfReady();
+    await this.syncPublicListing();
   }
 
   // İnternet bağlantısı gözlənilmədən kəsildikdə.
@@ -379,7 +402,7 @@ export class Domino365Room extends Room<{ state: Domino365RoomState }> {
     }
   }
 
-  onLeave(client: Client): void {
+  async onLeave(client: Client): Promise<void> {
     const playerIndex = this.state.players.findIndex(
       (player) => player.sessionId === client.sessionId
     );
@@ -412,12 +435,14 @@ export class Domino365Room extends Room<{ state: Domino365RoomState }> {
       });
 
       this.broadcastWaitingRoomUpdated();
+      await this.syncPublicListing();
 
       return;
     }
 
     // Oyun zamanı oyunçu çıxarsa, oyunu dayandır.
     this.abandonGame(client.sessionId);
+    await this.syncPublicListing();
   }
 
   private getWaitingRoomPayload() {
@@ -491,6 +516,7 @@ export class Domino365Room extends Room<{ state: Domino365RoomState }> {
         this.game.players[this.game.currentPlayerIndex].playerId,
     });
 
+    void this.syncPublicListing();
     this.startTurnTimer();
   }
 
@@ -844,6 +870,56 @@ export class Domino365Room extends Room<{ state: Domino365RoomState }> {
       }
     }
 
+  }
+
+  private validateStake(value: unknown): number {
+    // Keep old clients working: omitted stake uses the existing free-room option.
+    const stake = value === undefined ? 0 : value;
+    if (
+      typeof stake !== "number" ||
+      !Number.isInteger(stake) ||
+      !DOMINO365_ALLOWED_STAKES.includes(
+        stake as (typeof DOMINO365_ALLOWED_STAKES)[number]
+      )
+    ) {
+      throw new ServerError(400, "Invalid Domino 365 stake");
+    }
+    return stake;
+  }
+
+  private getListingMetadata(): Domino365ListingMetadata {
+    const players = this.state.players.length;
+    const status = this.state.status;
+    return {
+      roomType: DOMINO365_ROOM_TYPE,
+      players,
+      maxPlayers: 4,
+      stake: this.stake,
+      status,
+      joinable: status === "waiting" && players < 4,
+    };
+  }
+
+  private syncPublicListing(): Promise<void> {
+    if (this.roomName !== DOMINO365_ROOM_TYPE) return Promise.resolve();
+
+    const update = this.listingUpdate
+      .catch(() => {})
+      .then(async () => {
+        const metadata = this.getListingMetadata();
+        await this.setMatchmaking({
+          metadata,
+          private: !metadata.joinable,
+        });
+      });
+
+    this.listingUpdate = update.catch((error) => {
+      console.error(
+        `[Room ${this.roomId}] Domino 365 listing update failed:`,
+        error
+      );
+    });
+    return this.listingUpdate;
   }
 
   private scheduleRoomDisposal(delayMs: number): void {

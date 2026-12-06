@@ -13,6 +13,7 @@ import {
 import { DominoRoom } from "./rooms/DominoRoom.js";
 import { Domino365Room } from "./rooms/Domino365Room.js";
 import { Domino365BotsRoom } from "./rooms/Domino365BotsRoom.js";
+import { Domino365LobbyRoom } from "./rooms/Domino365LobbyRoom.js";
 import { registerWalletRoutes } from "./routes/wallet.js";
 import { registerDailyRewardRoutes } from "./routes/dailyRewards.js";
 
@@ -39,7 +40,10 @@ export function createAppConfig(enableBotRoom = !isDomino365BotsDisabled()) {
         .sortBy({ clients: -1 }),
 
       domino365: defineRoom(Domino365Room)
-        .sortBy({ clients: -1 }),
+        .sortBy({ clients: -1 })
+        .enableRealtimeListing(),
+
+      "domino365-lobby": defineRoom(Domino365LobbyRoom),
 
       ...(enableBotRoom
         ? {

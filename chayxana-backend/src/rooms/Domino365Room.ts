@@ -18,6 +18,7 @@ import {
   findFirstPlayableDomino365Move,
   type Domino365GameState,
 } from "../games/domino/domino365/Domino365Game.js";
+import { chooseDomino365BotMove } from "../games/domino/domino365/Domino365BotStrategy.js";
 import {
   DOMINO365_ALLOWED_STAKES,
   DOMINO365_ROOM_TYPE,
@@ -28,6 +29,11 @@ function maskUid(uid: string | undefined): string {
   if (!uid) return "unknown";
   if (uid.length <= 8) return uid.slice(0, 2) + "***" + uid.slice(-2);
   return uid.slice(0, 4) + "..." + uid.slice(-4);
+}
+
+function getBotMoveDelayMs(): number {
+  const parsed = Number(process.env.DOMINO365_BOT_MOVE_DELAY_MS ?? 800);
+  return Number.isFinite(parsed) ? Math.max(0, Math.min(parsed, 24_000)) : 800;
 }
 
 export class Domino365Room extends Room<{
@@ -42,6 +48,14 @@ export class Domino365Room extends Room<{
   private pausedTurnRemainingMs = 0;
   private pausedTurnPlayerId: string | null = null;
   private roomCleanupTimer: Delayed | null = null;
+  private botFillTimer: Delayed | null = null;
+  private botTurnTimer: Delayed | null = null;
+  private botEmptyGraceCleanupTimer: Delayed | null = null;
+  private botEmptyGraceCleanupGeneration = 0;
+  private isDisposed = false;
+  private readonly botFillIntervalMs = 5000;
+  private botFillEpoch = 0;
+  private autoBotIdSequence = 0;
   private turnEpoch = 0;
   // Server-daxili UID xəritəsi: sessionId -> firebase uid (Public Schema-ya çıxarılmır)
   private playerUids = new Map<string, string>();
@@ -294,6 +308,7 @@ export class Domino365Room extends Room<{
     player.handCount = 7;
 
     this.state.players.push(player);
+    this.clearBotEmptyGraceCleanupTimer();
 
     console.log(
       `[Room ${this.roomId}] onJoin: sessionId=${client.sessionId}, uid=${maskUid(uid)}, name="${name}", seat=${slot}, clients=${this.clients.length}, statePlayers=${this.state.players.length}`
@@ -310,6 +325,9 @@ export class Domino365Room extends Room<{
     this.broadcastWaitingRoomUpdated();
 
     this.checkAndStartGameIfReady();
+    if (this.roomName === DOMINO365_ROOM_TYPE) {
+      this.scheduleBotFill();
+    }
     await this.syncPublicListing();
   }
 
@@ -435,6 +453,15 @@ export class Domino365Room extends Room<{
       });
 
       this.broadcastWaitingRoomUpdated();
+      if (this.roomName === DOMINO365_ROOM_TYPE) {
+        if (this.hasRealPlayers()) {
+          this.clearBotEmptyGraceCleanupTimer();
+          this.scheduleBotFill();
+        } else {
+          this.clearBotFillTimer();
+          this.scheduleBotEmptyGraceCleanup();
+        }
+      }
       await this.syncPublicListing();
 
       return;
@@ -449,6 +476,8 @@ export class Domino365Room extends Room<{
     return {
       players: this.state.players.map((roomPlayer) => ({
         sessionId: roomPlayer.sessionId,
+        playerId: roomPlayer.playerId,
+        isBot: roomPlayer.isBot,
         name: roomPlayer.name,
         teamId: roomPlayer.teamId,
         seatIndex: roomPlayer.seatIndex,
@@ -488,6 +517,9 @@ export class Domino365Room extends Room<{
     }
 
     // Oyun başladıqdan sonra yeni oyunçu qəbul etmə.
+    this.clearBotFillTimer();
+    this.clearBotEmptyGraceCleanupTimer();
+    this.autoDispose = true;
     this.lock();
 
     const playerSetup = this.state.players.map((player) => ({
@@ -728,8 +760,30 @@ export class Domino365Room extends Room<{
   protected get gameState(): Domino365GameState | null { return this.game; }
   protected get roomState(): Domino365RoomState { return this.state; }
 
-  protected onTurnTimerScheduled(_playerId: string, _epoch: number): void {}
-  protected onTurnTimerStopped(): void {}
+  protected onTurnTimerScheduled(playerId: string, epoch: number): void {
+    this.clearBotTurnTimer();
+    const bot = this.state.players.find(
+      (player) => player.playerId === playerId && player.isBot
+    );
+    if (!bot) return;
+
+    this.botTurnTimer = this.clock.setTimeout(() => {
+      this.botTurnTimer = null;
+      if (!this.isTurnCurrent(playerId, epoch)) return;
+      const game = this.game;
+      if (!game) return;
+      const move = chooseDomino365BotMove(game);
+      try {
+        if (move) this.executePlay(playerId, move.tileId, move.endId, true);
+        else this.executePass(playerId, true);
+      } catch (error) {
+        console.error("Domino365 bot action failed:", error);
+      }
+    }, getBotMoveDelayMs());
+  }
+  protected onTurnTimerStopped(): void {
+    this.clearBotTurnTimer();
+  }
   protected isTurnCurrent(playerId: string, epoch: number): boolean {
     return this.turnEpoch === epoch &&
       this.game?.status === "playing" &&
@@ -752,6 +806,115 @@ export class Domino365Room extends Room<{
       this.state.players.push(bot);
     }
     this.startGame();
+  }
+
+  private hasRealPlayers(): boolean {
+    return this.state.players.some((player) => !player.isBot);
+  }
+
+  private canAutoFillBot(): boolean {
+    return this.roomName === DOMINO365_ROOM_TYPE &&
+      this.state.status === "waiting" &&
+      this.game === null &&
+      this.state.players.length < 4 &&
+      this.hasRealPlayers();
+  }
+
+  private scheduleBotFill(): void {
+    if (!this.canAutoFillBot() || this.botFillTimer) return;
+    const epoch = ++this.botFillEpoch;
+    this.botFillTimer = this.clock.setTimeout(() => {
+      if (epoch !== this.botFillEpoch) return;
+      this.botFillTimer = null;
+      this.addOneAutoBot();
+    }, this.botFillIntervalMs);
+  }
+
+  private addOneAutoBot(): void {
+    if (!this.canAutoFillBot()) return;
+
+    const seatIndex = this.state.players.length;
+    const bot = new Domino365RoomPlayer();
+    bot.sessionId = "";
+    this.autoBotIdSequence++;
+    bot.playerId = `bot:${this.roomId}:auto:${this.autoBotIdSequence}`;
+    bot.name = "Bot " + (this.state.players.filter((player) => player.isBot).length + 1);
+    bot.teamId = seatIndex % 2 === 0 ? "A" : "B";
+    bot.isBot = true;
+    bot.seatIndex = seatIndex;
+    bot.ready = true;
+    bot.connected = true;
+    bot.handCount = 7;
+    this.state.players.push(bot);
+    this.autoDispose = false;
+
+    this.broadcast("player_joined", {
+      playerId: bot.playerId,
+      name: bot.name,
+      teamId: bot.teamId,
+      seatIndex: bot.seatIndex,
+      isBot: true,
+      playerCount: this.state.players.length,
+    });
+    this.broadcastWaitingRoomUpdated();
+    void this.syncPublicListing();
+
+    this.checkAndStartGameIfReady();
+    if (this.state.status === "waiting") {
+      this.scheduleBotFill();
+    }
+  }
+
+  private canCleanupEmptyBotWaitingRoom(): boolean {
+    return !this.isDisposed &&
+      this.roomName === DOMINO365_ROOM_TYPE &&
+      this.state.status === "waiting" &&
+      this.game === null &&
+      !this.hasRealPlayers() &&
+      this.state.players.some((player) => player.isBot);
+  }
+
+  private scheduleBotEmptyGraceCleanup(): void {
+    if (!this.canCleanupEmptyBotWaitingRoom() || this.botEmptyGraceCleanupTimer) return;
+
+    const generation = ++this.botEmptyGraceCleanupGeneration;
+    let timer: Delayed;
+    timer = this.clock.setTimeout(async () => {
+      if (
+        generation !== this.botEmptyGraceCleanupGeneration ||
+        this.botEmptyGraceCleanupTimer !== timer
+      ) {
+        return;
+      }
+
+      this.botEmptyGraceCleanupTimer = null;
+      this.botEmptyGraceCleanupGeneration++;
+      if (!this.canCleanupEmptyBotWaitingRoom()) return;
+
+      try {
+        await this.disconnect();
+      } catch (error) {
+        console.error("Error disposing empty Domino365 bot room:", error);
+      }
+    }, 120_000);
+    this.botEmptyGraceCleanupTimer = timer;
+  }
+
+  private clearBotEmptyGraceCleanupTimer(): void {
+    this.botEmptyGraceCleanupGeneration++;
+    this.botEmptyGraceCleanupTimer?.clear();
+    this.botEmptyGraceCleanupTimer = null;
+  }
+
+  private clearBotFillTimer(): void {
+    this.botFillEpoch++;
+    this.botFillTimer?.clear();
+    this.botFillTimer = null;
+  }
+
+  private clearBotTurnTimer(): void {
+    this.botTurnTimer?.clear();
+    this.botTurnTimer = null;
   }
 
   private startTurnTimer(
@@ -935,6 +1098,9 @@ export class Domino365Room extends Room<{
   }
 
   onDispose(): void {
+    this.isDisposed = true;
+    this.clearBotEmptyGraceCleanupTimer();
+    this.clearBotFillTimer();
     this.stopTurnTimer();
 
     if (this.roomCleanupTimer) {

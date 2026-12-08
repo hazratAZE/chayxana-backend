@@ -29,9 +29,13 @@ import type { DominoTile } from "../shared/DominoTile.js";
 export interface Domino365PlayerSetup {
   playerId: string;
   teamId: Domino365TeamId;
+  /** Stable room seat used for same-team starter fallback. */
+  seatIndex?: number;
 }
 
-export interface Domino365GamePlayer extends Domino365RoundPlayer {}
+export interface Domino365GamePlayer extends Domino365RoundPlayer {
+  seatIndex: number;
+}
 
 export type Domino365GameStatus =
   | "playing"
@@ -48,7 +52,8 @@ export interface Domino365GameState {
   };
 
   currentPlayerIndex: number;
-  roundStartingPlayerIndex: number;
+  roundStartingPlayerId: string;
+  roundStartingTeamId: Domino365TeamId;
   consecutivePasses: number;
 
   endgameMode: boolean;
@@ -82,18 +87,9 @@ function validatePlayerSetup(
 
 export function createDomino365Game(
   playerSetup: Domino365PlayerSetup[],
-  firstPlayerIndex: number,
   random?: () => number
 ): Domino365GameState {
   validatePlayerSetup(playerSetup);
-
-  if (
-    !Number.isInteger(firstPlayerIndex) ||
-    firstPlayerIndex < 0 ||
-    firstPlayerIndex >= 4
-  ) {
-    throw new Error("Invalid first player index");
-  }
 
   const shuffledTiles = shuffleDominoSet(createDominoSet(), random);
 
@@ -103,9 +99,21 @@ export function createDomino365Game(
     (player, index) => ({
       playerId: player.playerId,
       teamId: player.teamId,
+      seatIndex: player.seatIndex ?? index,
       hand: deal.hands[index],
     })
   );
+
+  const openingTileOwners = players.filter((player) =>
+    player.hand.some(isDomino365OpeningTile)
+  );
+  if (openingTileOwners.length !== 1) {
+    throw new Error("The standard domino set must have exactly one 2-3 tile");
+  }
+  const firstPlayerIndex = players.findIndex(
+    (player) => player.playerId === openingTileOwners[0].playerId
+  );
+  const firstPlayer = players[firstPlayerIndex];
 
   return {
     players,
@@ -117,7 +125,8 @@ export function createDomino365Game(
     },
 
     currentPlayerIndex: firstPlayerIndex,
-    roundStartingPlayerIndex: firstPlayerIndex,
+    roundStartingPlayerId: firstPlayer.playerId,
+    roundStartingTeamId: firstPlayer.teamId,
     consecutivePasses: 0,
 
     endgameMode: false,
@@ -127,6 +136,11 @@ export function createDomino365Game(
     lastMoveScore: null,
     roundResult: null,
   };
+}
+
+export function isDomino365OpeningTile(tile: DominoTile): boolean {
+  return Math.min(tile.left, tile.right) === 2 &&
+    Math.max(tile.left, tile.right) === 3;
 }
 
 export function getDomino365CurrentPlayer(
@@ -157,11 +171,16 @@ export interface Domino365PlayableMove {
 
 export function findFirstPlayableDomino365Move(
   board: Domino365Board,
-  hand: DominoTile[]
+  hand: DominoTile[],
+  requireOpeningTile = false
 ): Domino365PlayableMove | null {
   if (hand.length === 0) return null;
 
   if (board.tiles.length === 0) {
+    if (requireOpeningTile) {
+      const openingTile = hand.find(isDomino365OpeningTile);
+      return openingTile ? { tileId: openingTile.id } : null;
+    }
     return { tileId: hand[0].id };
   }
 
@@ -225,6 +244,14 @@ export function playDomino365GameTile(
 
   if (!tile) {
     throw new Error("Tile does not belong to this player");
+  }
+
+  if (
+    game.roundNumber === 1 &&
+    game.board.tiles.length === 0 &&
+    !isDomino365OpeningTile(tile)
+  ) {
+    throw new Error("The 2-3 tile must be played as the opening move");
   }
 
   if (!canPlaceDomino365Tile(game.board, tile, endId)) {
@@ -326,6 +353,42 @@ export function passDomino365GameTurn(
   return nextGame;
 }
 
+function selectNextRoundStarter(
+  game: Domino365GameState,
+  nextPlayers: Domino365GamePlayer[]
+): Domino365GamePlayer {
+  const result = game.roundResult;
+  if (!result) throw new Error("Round result is required to start the next round");
+
+  if (result.roundFinisherPlayerId) {
+    const finisher = nextPlayers.find(
+      (player) => player.playerId === result.roundFinisherPlayerId
+    );
+    if (!finisher || finisher.teamId !== result.roundWinnerTeamId) {
+      throw new Error("Round finisher is not present on the winning team");
+    }
+    return finisher;
+  }
+
+  const targetTeam = result.roundWinnerTeamId ?? game.roundStartingTeamId;
+  if (!targetTeam) throw new Error("Next round starting team is unavailable");
+
+  if (!result.roundWinnerTeamId) {
+    const previousStarter = nextPlayers.find(
+      (player) => player.playerId === game.roundStartingPlayerId
+    );
+    if (previousStarter?.teamId === targetTeam) return previousStarter;
+  }
+
+  const candidates = nextPlayers
+    .filter((player) => player.teamId === targetTeam)
+    .sort((a, b) => a.seatIndex - b.seatIndex);
+  if (candidates.length === 0) {
+    throw new Error("No player is available from the next starting team");
+  }
+  return candidates[0];
+}
+
 export function startNextDomino365Round(
   game: Domino365GameState,
   random?: () => number
@@ -338,8 +401,9 @@ export function startNextDomino365Round(
     throw new Error("Current round has not ended");
   }
 
-  const nextFirstPlayerIndex =
-    (game.roundStartingPlayerIndex + 1) % 4;
+  if (!game.roundResult) {
+    throw new Error("Round result is required to start the next round");
+  }
 
   const shuffledTiles = shuffleDominoSet(createDominoSet(), random);
 
@@ -349,8 +413,16 @@ export function startNextDomino365Round(
     game.players.map((player, index) => ({
       playerId: player.playerId,
       teamId: player.teamId,
+      seatIndex: player.seatIndex,
       hand: deal.hands[index],
     }));
+  const firstPlayer = selectNextRoundStarter(game, nextPlayers);
+  const nextFirstPlayerIndex = nextPlayers.findIndex(
+    (player) => player.playerId === firstPlayer.playerId
+  );
+  if (nextFirstPlayerIndex < 0) {
+    throw new Error("Next round starter is not present in the new player list");
+  }
 
   return {
     ...game,
@@ -359,7 +431,8 @@ export function startNextDomino365Round(
     board: createDomino365Board(),
 
     currentPlayerIndex: nextFirstPlayerIndex,
-    roundStartingPlayerIndex: nextFirstPlayerIndex,
+    roundStartingPlayerId: firstPlayer.playerId,
+    roundStartingTeamId: firstPlayer.teamId,
 
     consecutivePasses: 0,
 

@@ -164,7 +164,9 @@ describe("Domino 365 Real Multiplayer Integration Tests", () => {
     const activePlayerId = room.state.currentPlayerId;
     const activeClient = clients.find((c) => c.sessionId === activePlayerId)!;
     const activeHand = receivedHands.get(activeClient.sessionId)!;
-    const tileToPlay = activeHand[0];
+    const tileToPlay = activeHand.find((tile) =>
+      Math.min(tile.left, tile.right) === 2 && Math.max(tile.left, tile.right) === 3
+    )!;
 
     const movePromise = waitForMessage(activeClient, "move_played");
 
@@ -185,6 +187,26 @@ describe("Domino 365 Real Multiplayer Integration Tests", () => {
     for (const client of clients) {
       await client.leave();
     }
+  });
+
+  it("should reject a non-2-3 tile as the first move", async () => {
+    const { room, clients, receivedHands } = await createFourPlayers();
+
+    const activePlayerId = room.state.currentPlayerId;
+    const activeClient = clients.find((client) => client.sessionId === activePlayerId)!;
+    const activeHand = receivedHands.get(activeClient.sessionId)!;
+    const invalidTile = activeHand.find((tile) =>
+      Math.min(tile.left, tile.right) !== 2 || Math.max(tile.left, tile.right) !== 3
+    )!;
+
+    const errorPromise = waitForMessage(activeClient, "game_error");
+    activeClient.send("play_tile", { tileId: invalidTile.id });
+
+    const error = await errorPromise;
+    assert.strictEqual(error.message, "The 2-3 tile must be played as the opening move");
+    assert.strictEqual(room.state.boardTiles.length, 0);
+
+    for (const client of clients) await client.leave();
   });
 
   it("should reject pass_turn when player has playable tiles", async () => {
@@ -306,8 +328,11 @@ describe("Domino 365 Real Multiplayer Integration Tests", () => {
 
     const activeHand = receivedHands.get(activeClient.sessionId)!;
 
-    // Find an opening tile that the next player can connect to.
+    // The first tile is mandatory for session round one.
     const openingTile = activeHand.find((tile) => {
+      if (Math.min(tile.left, tile.right) !== 2 || Math.max(tile.left, tile.right) !== 3) {
+        return false;
+      }
       const nextPlayer = room.state.players.find(
         (player) => player.sessionId !== activePlayerId &&
           player.seatIndex ===

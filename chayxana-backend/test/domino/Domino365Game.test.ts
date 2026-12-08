@@ -4,6 +4,7 @@ import {
   createDomino365Game,
   findFirstPlayableDomino365Move,
   getDomino365CurrentPlayer,
+  isDomino365OpeningTile,
   playDomino365GameTile,
   passDomino365GameTurn,
   startNextDomino365Round,
@@ -18,6 +19,8 @@ import type { Domino365GameState } from "../../src/games/domino/domino365/Domino
 
 import type { DominoTile } from "../../src/games/domino/shared/DominoTile.js";
 import { createDominoSet } from "../../src/games/domino/shared/DominoSet.js";
+import { settleDomino365Round, type Domino365RoundEndReason } from "../../src/games/domino/domino365/Domino365RoundManager.js";
+import { chooseDomino365BotMove } from "../../src/games/domino/domino365/Domino365BotStrategy.js";
 
 const setup = [
   { playerId: "p1", teamId: "A" as const },
@@ -26,12 +29,30 @@ const setup = [
   { playerId: "p4", teamId: "B" as const },
 ];
 
-function tile(left: number, right: number): DominoTile {
-  return {
-    id: `${left}-${right}`,
-    left,
-    right,
+function tile(left: number, right: number, id = `${left}-${right}`): DominoTile {
+  return { id, left, right };
+}
+
+function seededRandom(seed: number): () => number {
+  let value = seed >>> 0;
+  return () => {
+    value = (value * 1664525 + 1013904223) >>> 0;
+    return value / 0x100000000;
   };
+}
+
+function makeRoundEnded(
+  game: Domino365GameState,
+  endReason: Domino365RoundEndReason = { type: "blocked" },
+): Domino365GameState {
+  const players = game.players.map((player) => ({ ...player, hand: [] }));
+  const roundResult = settleDomino365Round({
+    players,
+    scores: game.scores,
+    endReason,
+    endgameMode: game.endgameMode,
+  });
+  return { ...game, players, status: "round_ended", roundResult };
 }
 
 function assertCompleteDominoInventory(game: Domino365GameState): void {
@@ -48,7 +69,7 @@ function assertCompleteDominoInventory(game: Domino365GameState): void {
 
 describe("Domino365Game", () => {
   it("should create a game and deal 7 tiles to each player", () => {
-    const game = createDomino365Game(setup, 0, () => 0);
+    const game = createDomino365Game(setup, () => 0);
 
     assert.equal(game.players.length, 4);
     assert.equal(game.players[0].hand.length, 7);
@@ -62,17 +83,23 @@ describe("Domino365Game", () => {
 
     assert.equal(game.board.tiles.length, 0);
     assert.equal(game.status, "playing");
+    assert.equal(createDominoSet().filter((item) => item.id === "2-3").length, 1);
+    assert.equal(game.players[game.currentPlayerIndex].hand.some((item) => item.id === "2-3"), true);
   });
 
   it("should preserve the complete unique tile inventory through a full round", () => {
-    let game = createDomino365Game(setup, 0, () => 0);
+    let game = createDomino365Game(setup, () => 0);
     let successfulMoves = 0;
 
     assertCompleteDominoInventory(game);
 
     while (game.status === "playing") {
       const currentPlayer = getDomino365CurrentPlayer(game);
-      const move = findFirstPlayableDomino365Move(game.board, currentPlayer.hand);
+      const move = findFirstPlayableDomino365Move(
+        game.board,
+        currentPlayer.hand,
+        game.roundNumber === 1 && game.board.tiles.length === 0,
+      );
 
       if (move) {
         game = playDomino365GameTile(
@@ -95,56 +122,68 @@ describe("Domino365Game", () => {
     assertCompleteDominoInventory(game);
   });
 
-  it("should select the configured first player", () => {
-    const game = createDomino365Game(setup, 2, () => 0);
-
-    assert.equal(
-      getDomino365CurrentPlayer(game).playerId,
-      "p3"
-    );
+  it("starts the first round with the dealt 2-3 owner for every seat", () => {
+    const ownerSeats = new Set<number>();
+    for (let seed = 1; seed <= 250 && ownerSeats.size < 4; seed++) {
+      const game = createDomino365Game(setup, seededRandom(seed));
+      const ownerIndex = game.players.findIndex((player) =>
+        player.hand.some((item) => item.id === "2-3"),
+      );
+      assert.notEqual(ownerIndex, -1);
+      assert.equal(game.currentPlayerIndex, ownerIndex);
+      assert.equal(game.roundStartingPlayerId, game.players[ownerIndex].playerId);
+      ownerSeats.add(ownerIndex);
+    }
+    assert.deepEqual([...ownerSeats].sort(), [0, 1, 2, 3]);
   });
 
-  it("should reject an invalid first player index", () => {
-    assert.throws(
-      () => createDomino365Game(setup, 4),
-      /Invalid first player index/
+  it("recognizes reversed 3-2 values as the same opening tile", () => {
+    assert.equal(isDomino365OpeningTile(tile(3, 2, "2-3")), true);
+    const game = createDomino365Game(setup, () => 0);
+    const player = getDomino365CurrentPlayer(game);
+    player.hand = player.hand.map((item) =>
+      item.id === "2-3" ? { ...item, left: 3, right: 2 } : item,
     );
+    const played = playDomino365GameTile(game, player.playerId, "2-3");
+    assert.equal(played.board.tiles[0].tile.left, 3);
+    assert.equal(played.board.tiles[0].tile.right, 2);
   });
 
   it("should reject a move from the wrong player", () => {
-    const game = createDomino365Game(setup, 0, () => 0);
-    const tileId = game.players[0].hand[0].id;
+    const game = createDomino365Game(setup, () => 0);
+    const active = getDomino365CurrentPlayer(game);
+    const inactive = game.players.find((player) => player.playerId !== active.playerId)!;
 
     assert.throws(
-      () => playDomino365GameTile(game, "p2", tileId),
+      () => playDomino365GameTile(game, inactive.playerId, inactive.hand[0].id),
       /not this player's turn/
     );
   });
 
-  it("should place a tile and advance the turn", () => {
-    const game = createDomino365Game(setup, 0, () => 0);
-    const firstTile = game.players[0].hand[0];
+  it("rejects a non-2-3 first move and accepts the required tile", () => {
+    const game = createDomino365Game(setup, () => 0);
+    const active = getDomino365CurrentPlayer(game);
+    const opening = active.hand.find((item) => item.id === "2-3")!;
+    const other = active.hand.find((item) => item.id !== "2-3")!;
 
-    const nextGame = playDomino365GameTile(
-      game,
-      "p1",
-      firstTile.id
+    assert.throws(
+      () => playDomino365GameTile(game, active.playerId, other.id),
+      /2-3 tile must be played/
     );
-
-    assert.equal(nextGame.board.tiles.length, 1);
-    assert.equal(nextGame.players[0].hand.length, 6);
-    assert.equal(nextGame.currentPlayerIndex, 1);
-    assert.equal(nextGame.consecutivePasses, 0);
-    assert.equal(nextGame.status, "playing");
+    const nextGame = playDomino365GameTile(game, active.playerId, opening.id);
+    assert.equal(nextGame.board.tiles[0].tile.id, "2-3");
+    assert.equal(nextGame.players[active.seatIndex].hand.length, 6);
+    assert.notEqual(getDomino365CurrentPlayer(nextGame).playerId, active.playerId);
   });
 
   it("should reject a tile that does not match the selected end", () => {
-    const game = createDomino365Game(setup, 0, () => 0);
-    const firstTile = game.players[0].hand[0];
+    const game = createDomino365Game(setup, () => 0);
+    const firstPlayer = getDomino365CurrentPlayer(game);
+    const firstTile = firstPlayer.hand.find((item) => item.id === "2-3")!;
 
     const afterFirstMove = playDomino365GameTile(
       game,
-      "p1",
+      firstPlayer.playerId,
       firstTile.id
     );
 
@@ -175,16 +214,16 @@ describe("Domino365Game", () => {
   });
 
   it("should reject passing when the player has a playable tile", () => {
-    const game = createDomino365Game(setup, 0, () => 0);
+    const game = createDomino365Game(setup, () => 0);
 
     assert.throws(
-      () => passDomino365GameTurn(game, "p1"),
+      () => passDomino365GameTurn(game, getDomino365CurrentPlayer(game).playerId),
       /cannot pass/
     );
   });
 
   it("should end the round after four consecutive passes", () => {
-    let game = createDomino365Game(setup, 0, () => 0);
+    let game = createDomino365Game(setup, () => 0);
 
     const board = createDomino365Board();
 
@@ -212,14 +251,12 @@ describe("Domino365Game", () => {
   });
 
   it("should finish the round when a player uses the last tile", () => {
-    let game: Domino365GameState = createDomino365Game(
-      setup,
-      0,
-      () => 0
-    );
+    let game: Domino365GameState = createDomino365Game(setup, () => 0);
 
     game = {
       ...game,
+      roundNumber: 2,
+      currentPlayerIndex: 0,
       players: [
         { ...game.players[0], hand: [tile(1, 2)] },
         { ...game.players[1], hand: [] },
@@ -237,12 +274,9 @@ describe("Domino365Game", () => {
   });
 
   it("should start the next round after the previous round ends", () => {
-    let game = createDomino365Game(setup, 0, () => 0);
+    let game = createDomino365Game(setup, () => 0);
 
-    game = {
-      ...game,
-      status: "round_ended",
-    };
+    game = makeRoundEnded(game, { type: "player_finished", playerId: "p1" });
 
     const nextGame = startNextDomino365Round(
       game,
@@ -257,38 +291,65 @@ describe("Domino365Game", () => {
     assert.equal(nextGame.lastMoveScore, null);
   });
 
-  it("should rotate the first player by one seat", () => {
-    let game = createDomino365Game(setup, 0, () => 0);
+  it("starts the next round with the finisher by playerId, even if order changes", () => {
+    let game = createDomino365Game(setup, () => 0);
+    const finisher = game.players.find((player) => player.teamId === "B")!;
+    game = makeRoundEnded(game, { type: "player_finished", playerId: finisher.playerId });
+    game.players.reverse();
 
-    game = {
+    const nextGame = startNextDomino365Round(game, () => 0);
+    assert.equal(getDomino365CurrentPlayer(nextGame).playerId, finisher.playerId);
+    assert.equal(nextGame.roundStartingPlayerId, finisher.playerId);
+    assert.equal(nextGame.currentPlayerIndex, nextGame.players.findIndex((p) => p.playerId === finisher.playerId));
+    assert.equal(nextGame.roundNumber, 2);
+  });
+
+  it("uses the previous starter for a blocked tie, or same-team seat order if absent", () => {
+    let game = createDomino365Game(setup, () => 0);
+    const previousStarterId = game.roundStartingPlayerId;
+    const previousStarterTeam = game.roundStartingTeamId;
+    game = makeRoundEnded(game);
+    let nextGame = startNextDomino365Round(game, () => 0);
+    assert.equal(nextGame.roundStartingPlayerId, previousStarterId);
+
+    const missingStarterGame = {
       ...game,
-      status: "round_ended",
+      players: game.players.map((player) =>
+        player.playerId === previousStarterId
+          ? { ...player, playerId: "replacement-in-same-seat" }
+          : player,
+      ),
     };
+    nextGame = startNextDomino365Round(missingStarterGame, () => 0);
+    const fallback = missingStarterGame.players
+      .filter((player) => player.teamId === previousStarterTeam)
+      .sort((a, b) => a.seatIndex - b.seatIndex)[0];
+    assert.equal(nextGame.roundStartingPlayerId, fallback.playerId);
+  });
 
-    const nextGame = startNextDomino365Round(
-      game,
-      () => 0
-    );
-
-    assert.equal(nextGame.roundStartingPlayerIndex, 1);
-    assert.equal(nextGame.currentPlayerIndex, 1);
-    assert.equal(
-      getDomino365CurrentPlayer(nextGame).playerId,
-      "p2"
-    );
+  it("uses the winning team's lowest seat for a decisive blocked round", () => {
+    const game = createDomino365Game(setup, () => 0);
+    const players = game.players.map((player) => ({
+      ...player,
+      hand: player.teamId === "A"
+        ? [tile(0, 0, `${player.playerId}-00`)]
+        : [tile(0, 6, `${player.playerId}-06`)],
+    }));
+    const result = settleDomino365Round({
+      players, scores: game.scores, endReason: { type: "blocked" }, endgameMode: false,
+    });
+    assert.equal(result.roundWinnerTeamId, "A");
+    const ended = { ...game, players, status: "round_ended" as const, roundResult: result };
+    const next = startNextDomino365Round(ended, () => 0);
+    const expected = players.filter((player) => player.teamId === "A")
+      .sort((a, b) => a.seatIndex - b.seatIndex)[0];
+    assert.equal(getDomino365CurrentPlayer(next).playerId, expected.playerId);
   });
 
   it("should preserve team scores between rounds", () => {
-    let game = createDomino365Game(setup, 0, () => 0);
+    let game = createDomino365Game(setup, () => 0);
 
-    game = {
-      ...game,
-      status: "round_ended",
-      scores: {
-        A: 125,
-        B: 90,
-      },
-    };
+    game = makeRoundEnded({ ...game, scores: { A: 125, B: 90 } }, { type: "player_finished", playerId: "p1" });
 
     const nextGame = startNextDomino365Round(
       game,
@@ -299,14 +360,44 @@ describe("Domino365Game", () => {
     assert.equal(nextGame.scores.B, 90);
   });
 
-  it("should preserve endgame mode between rounds", () => {
-    let game = createDomino365Game(setup, 0, () => 0);
+  it("does not require 2-3 in later rounds or in a newly created session", () => {
+    let game = createDomino365Game(setup, () => 0);
+    const finisher = game.players[0];
+    game = makeRoundEnded(game, { type: "player_finished", playerId: finisher.playerId });
+    const next = startNextDomino365Round(game, () => 0);
+    assert.equal(next.roundNumber, 2);
+    const starter = getDomino365CurrentPlayer(next);
+    const otherTile = starter.hand.find((item) => item.id !== "2-3")!;
+    assert.doesNotThrow(() => playDomino365GameTile(next, starter.playerId, otherTile.id));
 
-    game = {
-      ...game,
-      status: "round_ended",
-      endgameMode: true,
-    };
+    const newSession = createDomino365Game(setup, () => 0);
+    assert.equal(newSession.roundNumber, 1);
+    assert.equal(getDomino365CurrentPlayer(newSession).hand.some((item) => item.id === "2-3"), true);
+  });
+
+  it("makes the bot strategy and timeout fallback play its required 2-3 first", () => {
+    const botSetup = setup.map((player, index) => ({
+      ...player,
+      playerId: index === 2 ? "bot:seat-2" : player.playerId,
+    }));
+    let game: Domino365GameState | undefined;
+    for (let seed = 1; seed <= 250; seed++) {
+      const candidate = createDomino365Game(botSetup, seededRandom(seed));
+      if (getDomino365CurrentPlayer(candidate).playerId === "bot:seat-2") {
+        game = candidate;
+        break;
+      }
+    }
+    assert.ok(game, "a deterministic deal should put 2-3 in the bot seat");
+    const bot = getDomino365CurrentPlayer(game!);
+    assert.equal(chooseDomino365BotMove(game!)?.tileId, "2-3");
+    assert.equal(findFirstPlayableDomino365Move(game!.board, bot.hand, true)?.tileId, "2-3");
+  });
+
+  it("should preserve endgame mode between rounds", () => {
+    let game = createDomino365Game(setup, () => 0);
+
+    game = makeRoundEnded({ ...game, endgameMode: true }, { type: "player_finished", playerId: "p1" });
 
     const nextGame = startNextDomino365Round(
       game,
@@ -317,12 +408,9 @@ describe("Domino365Game", () => {
   });
 
   it("should deal 7 new tiles to every player", () => {
-    let game = createDomino365Game(setup, 0, () => 0);
+    let game = createDomino365Game(setup, () => 0);
 
-    game = {
-      ...game,
-      status: "round_ended",
-    };
+    game = makeRoundEnded(game, { type: "player_finished", playerId: "p1" });
 
     const nextGame = startNextDomino365Round(
       game,
@@ -345,7 +433,7 @@ describe("Domino365Game", () => {
   });
 
   it("should reject starting a new round while the current round is playing", () => {
-    const game = createDomino365Game(setup, 0, () => 0);
+    const game = createDomino365Game(setup, () => 0);
 
     assert.throws(
       () => startNextDomino365Round(game),
@@ -354,7 +442,7 @@ describe("Domino365Game", () => {
   });
 
   it("should reject starting a new round after the session finishes", () => {
-    let game = createDomino365Game(setup, 0, () => 0);
+    let game = createDomino365Game(setup, () => 0);
 
     game = {
       ...game,

@@ -54,6 +54,11 @@ export interface Domino365RoundResult {
   sessionWinnerTeamId: Domino365TeamId | null;
   bothTeamsReachedTarget: boolean;
 
+  /** Winner of this round; null for a blocked tie. */
+  roundWinnerTeamId: Domino365TeamId | null;
+  /** Player whose final tile ended the round, when applicable. */
+  roundFinisherPlayerId: string | null;
+
   bonusReason:
     | "player_finished"
     | "blocked"
@@ -155,6 +160,22 @@ export function settleDomino365Round(
     input.players
   );
 
+  let roundWinnerTeamId: Domino365TeamId | null = null;
+  let roundFinisherPlayerId: string | null = null;
+
+  if (input.endReason.type === "player_finished") {
+    const finishingPlayerId = input.endReason.playerId;
+    const finisher = input.players.find(
+      (player) => player.playerId === finishingPlayerId
+    )!;
+    roundWinnerTeamId = finisher.teamId;
+    roundFinisherPlayerId = finisher.playerId;
+  } else if (remainingPips.A < remainingPips.B) {
+    roundWinnerTeamId = "A";
+  } else if (remainingPips.B < remainingPips.A) {
+    roundWinnerTeamId = "B";
+  }
+
   const bonusPoints = {
     A: 0,
     B: 0,
@@ -235,6 +256,8 @@ export function settleDomino365Round(
     sessionEnded,
     sessionWinnerTeamId,
     bothTeamsReachedTarget,
+    roundWinnerTeamId,
+    roundFinisherPlayerId,
     bonusReason,
   };
 }

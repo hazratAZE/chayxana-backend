@@ -525,9 +525,10 @@ export class Domino365Room extends Room<{
     const playerSetup = this.state.players.map((player) => ({
       playerId: player.playerId,
       teamId: player.teamId as "A" | "B",
+      seatIndex: player.seatIndex,
     }));
 
-    this.game = createDomino365Game(playerSetup, 0);
+    this.game = createDomino365Game(playerSetup);
 
     this.syncPublicState();
     this.sendAllPrivateHands();
@@ -1016,7 +1017,8 @@ export class Domino365Room extends Room<{
 
     const playableMove = findFirstPlayableDomino365Move(
       this.game.board,
-      currentPlayer.hand
+      currentPlayer.hand,
+      this.game.roundNumber === 1 && this.game.board.tiles.length === 0
     );
 
     if (playableMove) {

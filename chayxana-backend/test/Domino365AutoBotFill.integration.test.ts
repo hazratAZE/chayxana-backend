@@ -142,6 +142,7 @@ describe("Domino 365 automatic bot fill", () => {
     await fill(room, clock);
     const internal = room as any;
     const bot = room.state.players.find((p) => p.isBot)!;
+    internal.game.roundNumber = 2;
     let index = internal.game.players.findIndex((p: any) => p.playerId === bot.playerId);
     internal.game.currentPlayerIndex = index;
     internal.startTurnTimer();

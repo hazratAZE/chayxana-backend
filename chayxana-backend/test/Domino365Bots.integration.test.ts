@@ -7,6 +7,7 @@ import appConfig, {
 } from "../src/app.config.js";
 import { Domino365RoomState } from "../src/rooms/schema/Domino365RoomState.js";
 import { findFirstPlayableDomino365Move } from "../src/games/domino/domino365/Domino365Game.js";
+import { settleDomino365Round } from "../src/games/domino/domino365/Domino365RoundManager.js";
 import { getTestServer, resetMockAuth } from "./testServer.js";
 
 const waitFor = async (condition: () => boolean, timeoutMs = 3000) => {
@@ -114,6 +115,7 @@ describe("Domino 365 bot room", () => {
     const { room, clients } = await createBotGame();
     const internal = room as any;
     internal.game.currentPlayerIndex = 2;
+    internal.game.roundNumber = 2;
     internal.startTurnTimer();
     await waitFor(() => room.state.boardTiles.length === 1);
     assert.strictEqual(room.state.currentPlayerId, room.state.players[3].playerId);
@@ -147,6 +149,7 @@ describe("Domino 365 bot room", () => {
     const internal = room as any;
     internal.turnTimeoutMs = 200;
     internal.game.currentPlayerIndex = 2;
+    internal.game.roundNumber = 2;
     let actions = 0;
     clients[0].onMessage("move_played", () => actions++);
     clients[0].onMessage("turn_passed", () => actions++);
@@ -176,6 +179,12 @@ describe("Domino 365 bot room", () => {
     const { room, clients } = await createBotGame();
     const internal = room as any;
     internal.game.status = "round_ended";
+    internal.game.roundResult = settleDomino365Round({
+      players: internal.game.players.map((player: any) => ({ ...player, hand: [] })),
+      scores: internal.game.scores,
+      endReason: { type: "blocked" },
+      endgameMode: internal.game.endgameMode,
+    });
     room.state.status = "round_ended";
     room.state.players[2].ready = true;
     room.state.players[3].ready = true;
@@ -243,7 +252,11 @@ describe("Domino 365 bot room", () => {
             await reconnectHumanOnTurn();
             reconnected = true;
           }
-          const move = findFirstPlayableDomino365Move(game.board, player.hand);
+          const move = findFirstPlayableDomino365Move(
+            game.board,
+            player.hand,
+            game.roundNumber === 1 && game.board.tiles.length === 0,
+          );
           if (move) liveClients[humanIndex].send("play_tile", { tileId: move.tileId, endId: move.endId });
           else liveClients[humanIndex].send("pass_turn");
         }
@@ -289,7 +302,11 @@ describe("Domino 365 bot room", () => {
       const player = game.players[game.currentPlayerIndex];
       const humanIndex = liveClients.findIndex((client) => client.sessionId === player.playerId);
       if (humanIndex >= 0) {
-        const move = findFirstPlayableDomino365Move(game.board, player.hand);
+        const move = findFirstPlayableDomino365Move(
+            game.board,
+            player.hand,
+            game.roundNumber === 1 && game.board.tiles.length === 0,
+          );
         if (move) liveClients[humanIndex].send("play_tile", { tileId: move.tileId, endId: move.endId });
         else liveClients[humanIndex].send("pass_turn");
       }

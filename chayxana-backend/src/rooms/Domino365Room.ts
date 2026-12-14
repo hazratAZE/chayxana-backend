@@ -480,6 +480,7 @@ export class Domino365Room extends Room<{
       players: this.state.players.map((roomPlayer) => ({
         sessionId: roomPlayer.sessionId,
         playerId: roomPlayer.playerId,
+        uid: roomPlayer.uid,
         isBot: roomPlayer.isBot,
         name: roomPlayer.name,
         teamId: roomPlayer.teamId,

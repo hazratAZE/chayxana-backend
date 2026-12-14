@@ -4,6 +4,7 @@ import {
   createDomino365Board,
   placeDomino365Tile,
   getDomino365OpenEndsTotal,
+  getDomino365LayoutOrder,
 } from "../../src/games/domino/domino365/Domino365Board.js";
 
 describe("Domino365Board", () => {
@@ -180,6 +181,48 @@ describe("Domino365Board", () => {
       board.openEnds.find((end) => end.sourceTileId === "3-5")?.portId,
       "right"
     );
+  });
+
+  it("should provide a stable left-to-right layout order for a simple chain", () => {
+    let board = createDomino365Board();
+    board = placeDomino365Tile(board, { id: "3-4", left: 3, right: 4 });
+    board = placeDomino365Tile(
+      board,
+      { id: "2-3", left: 2, right: 3 },
+      board.openEnds.find((end) => end.portId === "left")!.id
+    );
+    board = placeDomino365Tile(
+      board,
+      { id: "4-5", left: 4, right: 5 },
+      board.openEnds.find((end) => end.portId === "right")!.id
+    );
+
+    assert.deepEqual(getDomino365LayoutOrder(board), [
+      "2-3",
+      "3-4",
+      "4-5",
+    ]);
+  });
+
+  it("should omit layout order while spinner branches are active", () => {
+    let board = createDomino365Board();
+    board = placeDomino365Tile(board, { id: "3-3", left: 3, right: 3 });
+    const firstEnd = board.openEnds[0];
+    board = placeDomino365Tile(
+      board,
+      { id: "2-3", left: 2, right: 3 },
+      firstEnd.id
+    );
+    const secondEnd = board.openEnds.find(
+      (end) => end.sourceTileId === "3-3"
+    )!;
+    board = placeDomino365Tile(
+      board,
+      { id: "3-5", left: 3, right: 5 },
+      secondEnd.id
+    );
+
+    assert.deepEqual(getDomino365LayoutOrder(board), []);
   });
 
   it("should create two distinct spinner branch ports", () => {

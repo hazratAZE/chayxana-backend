@@ -48,6 +48,80 @@ export interface Domino365Board {
   nextEndNumber: number;
 }
 
+export function getDomino365LayoutOrder(board: Domino365Board): string[] {
+  if (board.tiles.length === 0) return [];
+  if (board.spinner !== null) return [];
+
+  const indexById = new Map(
+    board.tiles.map((placed, index) => [placed.tile.id, index])
+  );
+  const neighbors = new Map<string, string[]>(
+    board.tiles.map((placed) => [placed.tile.id, []])
+  );
+  let hasBranch = false;
+
+  for (const placed of board.tiles) {
+    const attachment = placed.attachment;
+    if (!attachment) continue;
+    if (attachment.parentPortId.startsWith("spinner-branch-")) {
+      hasBranch = true;
+    }
+    if (!indexById.has(attachment.parentTileId)) continue;
+    neighbors.get(placed.tile.id)?.push(attachment.parentTileId);
+    neighbors.get(attachment.parentTileId)?.push(placed.tile.id);
+  }
+
+  if (hasBranch) return [];
+
+  const degree = [...neighbors.values()].map((items) => items.length);
+  if (degree.some((count) => count > 2)) return [];
+
+  const rootId = board.tiles[0].tile.id;
+  const rootNeighbors = neighbors.get(rootId) ?? [];
+  let startId: string;
+
+  if (rootNeighbors.length === 1) {
+    startId = rootId;
+  } else if (rootNeighbors.length === 2) {
+    const leftNeighbor = rootNeighbors.find((neighborId) => {
+      const child = board.tiles.find((placed) => placed.tile.id === neighborId);
+      return (
+        child?.attachment?.parentTileId === rootId &&
+        child.attachment.parentPortId === "left"
+      );
+    });
+
+    startId = leftNeighbor ?? rootNeighbors[0] ?? rootId;
+  } else {
+    const endpoints = board.tiles
+      .filter((placed) => (neighbors.get(placed.tile.id)?.length ?? 0) === 1)
+      .sort(
+        (a, b) =>
+          (indexById.get(a.tile.id) ?? 0) -
+          (indexById.get(b.tile.id) ?? 0)
+      );
+    startId = endpoints[0]?.tile.id ?? rootId;
+  }
+
+  const order: string[] = [];
+  let previousId: string | null = null;
+  let currentId: string | null = startId;
+  const visited = new Set<string>();
+
+  while (currentId && !visited.has(currentId)) {
+    visited.add(currentId);
+    order.push(currentId);
+    const nextId =
+      (neighbors.get(currentId) ?? []).find(
+        (neighborId) => neighborId !== previousId
+      ) ?? null;
+    previousId = currentId;
+    currentId = nextId;
+  }
+
+  return order.length === board.tiles.length ? order : [];
+}
+
 export function createDomino365Board(): Domino365Board {
   return {
     tiles: [],

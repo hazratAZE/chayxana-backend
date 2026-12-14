@@ -55,6 +55,7 @@ export const Domino365RoomState = schema({
 
   boardTiles: t.array(Domino365PublicTile),
   openEnds: t.array(Domino365PublicOpenEnd),
+  layoutOrder: t.string().default(""),
 
   scoreA: t.number().default(0),
   scoreB: t.number().default(0),

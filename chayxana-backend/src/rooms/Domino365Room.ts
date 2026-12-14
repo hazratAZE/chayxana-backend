@@ -18,6 +18,7 @@ import {
   findFirstPlayableDomino365Move,
   type Domino365GameState,
 } from "../games/domino/domino365/Domino365Game.js";
+import { getDomino365LayoutOrder } from "../games/domino/domino365/Domino365Board.js";
 import { chooseDomino365BotMove } from "../games/domino/domino365/Domino365BotStrategy.js";
 import {
   DOMINO365_ALLOWED_STAKES,
@@ -677,6 +678,10 @@ export class Domino365Room extends Room<{
 
       this.state.openEnds.push(publicEnd);
     }
+
+    const layoutOrder = getDomino365LayoutOrder(game.board);
+    this.state.layoutOrder =
+      layoutOrder.length > 0 ? JSON.stringify(layoutOrder) : "";
 
     // Spinner.
     this.state.spinnerActive = game.board.spinner !== null;

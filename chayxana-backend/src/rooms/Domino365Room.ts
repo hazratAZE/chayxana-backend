@@ -300,6 +300,7 @@ export class Domino365Room extends Room<{
 
     player.sessionId = client.sessionId;
     player.playerId = client.sessionId;
+    player.uid = uid;
     player.name = name;
     player.teamId = teamId;
     player.isBot = false;
@@ -317,6 +318,7 @@ export class Domino365Room extends Room<{
 
     this.broadcast("player_joined", {
       playerId: client.sessionId,
+      uid,
       name,
       teamId,
       seatIndex: slot,

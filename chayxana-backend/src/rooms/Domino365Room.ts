@@ -20,6 +20,7 @@ import {
 } from "../games/domino/domino365/Domino365Game.js";
 import { getDomino365LayoutOrder } from "../games/domino/domino365/Domino365Board.js";
 import { chooseDomino365BotMove } from "../games/domino/domino365/Domino365BotStrategy.js";
+import { recordDomino365CompletedGame } from "../services/domino365Stats.js";
 import {
   DOMINO365_ALLOWED_STAKES,
   DOMINO365_ROOM_TYPE,
@@ -55,6 +56,7 @@ export class Domino365Room extends Room<{
   private botEmptyGraceCleanupGeneration = 0;
   private isDisposed = false;
   private readonly botFillIntervalMs = 5000;
+  private statsRecordingStarted = false;
   private botFillEpoch = 0;
   private autoBotIdSequence = 0;
   private turnEpoch = 0;
@@ -720,6 +722,45 @@ export class Domino365Room extends Room<{
         bothTeamsReachedTarget: result.bothTeamsReachedTarget,
         scores: result.scores,
       });
+      void this.persistCompletedGameStats();
+    }
+  }
+
+  private async persistCompletedGameStats(): Promise<void> {
+    if (this.roomName !== DOMINO365_ROOM_TYPE || this.statsRecordingStarted ||
+        !this.game?.roundResult?.sessionEnded) return;
+    this.statsRecordingStarted = true;
+    const completedGame = this.game;
+    const participants = completedGame.players.flatMap((player) => {
+      if (player.playerId.startsWith("bot:")) return [];
+      const uid = this.playerUids.get(player.playerId);
+      return uid ? [{ uid, teamId: player.teamId }] : [];
+    });
+    if (participants.length === 0) return;
+
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        const result = await recordDomino365CompletedGame({
+          gameId: this.roomId,
+          winnerTeamId: completedGame.roundResult.sessionWinnerTeamId,
+          scores: completedGame.scores,
+          roundsPlayed: completedGame.roundNumber,
+          participants,
+        });
+        console.log(
+          `[Domino365 ${this.roomId}] profile stats persisted=${result.recorded} players=${result.playersRecorded}`,
+        );
+        return;
+      } catch (error) {
+        if (attempt === 3) {
+          console.error(
+            `[Domino365 ${this.roomId}] failed to persist completed-game stats after ${attempt} attempts`,
+            error,
+          );
+          return;
+        }
+        await new Promise((resolve) => setTimeout(resolve, attempt * 500));
+      }
     }
   }
 

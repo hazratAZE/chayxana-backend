@@ -107,6 +107,11 @@ describe("Domino 365 bot room", () => {
     assert.strictEqual(room.state.players.length, 4);
     assert.deepStrictEqual(Array.from(room.state.players, (p) => p.teamId), ["A", "B", "A", "B"]);
     assert.deepStrictEqual(Array.from(room.state.players, (p) => p.isBot), [false, false, true, true]);
+    const bots = room.state.players.filter((p) => p.isBot);
+    for (const bot of bots) {
+      assert.match(bot.name, /^Player [0-9a-z]{8}$/);
+    }
+    assert.strictEqual(new Set(bots.map((b) => b.name)).size, bots.length);
     assert.ok(room.state.players[2].sessionId === "" && room.state.players[3].sessionId === "");
     for (const client of clients) await client.leave();
   });

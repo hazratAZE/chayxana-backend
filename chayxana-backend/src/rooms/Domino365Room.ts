@@ -805,7 +805,7 @@ export class Domino365Room extends Room<{
       const bot = new Domino365RoomPlayer();
       bot.sessionId = "";
       bot.playerId = `bot:${this.roomId}:${seatIndex}`;
-      bot.name = `Bot ${seatIndex - 1}`;
+      bot.name = this.generateBotDisplayName();
       bot.teamId = seatIndex % 2 === 0 ? "A" : "B";
       bot.isBot = true;
       bot.seatIndex = seatIndex;
@@ -815,6 +815,23 @@ export class Domino365Room extends Room<{
       this.state.players.push(bot);
     }
     this.startGame();
+  }
+
+  private generateBotDisplayName(): string {
+    const existingNames = new Set(this.state.players.map((p) => p.name));
+    const alphabet = "0123456789abcdefghijklmnopqrstuvwxyz";
+    for (let attempt = 0; attempt < 20; attempt++) {
+      let suffix = "";
+      for (let i = 0; i < 8; i++) {
+        suffix += alphabet[Math.floor(Math.random() * alphabet.length)];
+      }
+      const candidate = `Player ${suffix}`;
+      if (!existingNames.has(candidate)) {
+        return candidate;
+      }
+    }
+    const fallback = Date.now().toString(36).slice(-8).padStart(8, "0");
+    return `Player ${fallback}`;
   }
 
   private hasRealPlayers(): boolean {
@@ -847,7 +864,7 @@ export class Domino365Room extends Room<{
     bot.sessionId = "";
     this.autoBotIdSequence++;
     bot.playerId = `bot:${this.roomId}:auto:${this.autoBotIdSequence}`;
-    bot.name = "Bot " + (this.state.players.filter((player) => player.isBot).length + 1);
+    bot.name = this.generateBotDisplayName();
     bot.teamId = seatIndex % 2 === 0 ? "A" : "B";
     bot.isBot = true;
     bot.seatIndex = seatIndex;

@@ -94,6 +94,11 @@ describe("Domino 365 automatic bot fill", () => {
       assert.strictEqual(room.state.players.filter((p) => p.isBot).length, count - 1);
     }
     await waitFor(() => starts === 1);
+    const autoBots = room.state.players.filter((p) => p.isBot);
+    for (const bot of autoBots) {
+      assert.match(bot.name, /^Player [0-9a-z]{8}$/);
+    }
+    assert.strictEqual(new Set(autoBots.map((b) => b.name)).size, autoBots.length);
     assert.strictEqual(clock.pending(5000).length, 0);
     await clock.invoke(lastFillTimer);
     assert.strictEqual(room.state.players.length, 4);

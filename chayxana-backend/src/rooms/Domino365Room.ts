@@ -941,6 +941,26 @@ export class Domino365Room extends Room<{
       return;
     }
 
+    const currentPlayer =
+      this.game.players[this.game.currentPlayerIndex];
+    if (currentPlayer) {
+      const hasPlayableMove = findFirstPlayableDomino365Move(
+        this.game.board,
+        currentPlayer.hand,
+        this.game.roundNumber === 1 &&
+          this.game.board.tiles.length === 0
+      );
+      if (!hasPlayableMove) {
+        this.state.turnExpiresAt = 0;
+        try {
+          this.executePass(currentPlayer.playerId, true);
+        } catch (error) {
+          console.error("Immediate pass failed:", error);
+        }
+        return;
+      }
+    }
+
     const safeDuration = Math.max(1, durationMs);
 
     this.state.turnExpiresAt = Date.now() + safeDuration;

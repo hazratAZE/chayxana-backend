@@ -2,6 +2,7 @@ import type { Application, Request, Response } from "express";
 import { verifyToken, type AuthUser } from "../services/firebase.js";
 import {
   awardVerifiedAdReward,
+  awardDebugAdReward,
   createRewardedAdClaim,
   getRewardedAdClaimStatus,
   verifyAdMobRewardCallback,
@@ -34,6 +35,8 @@ export interface RewardedAdRouteDependencies {
   createClaim?: (uid: string) => Promise<{ claimId: string; expiresAt: number }>;
   status?: (uid: string, claimId: string) => Promise<"pending" | "credited" | "expired">;
   processCallback?: (rawQuery: string) => Promise<boolean>;
+  debugGrant?: (uid: string, requestId: string) => Promise<boolean>;
+  enableDebugGrant?: boolean;
 }
 
 export function registerRewardedAdRoutes(
@@ -47,6 +50,14 @@ export function registerRewardedAdRoutes(
     const callback = await verifyAdMobRewardCallback(rawQuery);
     return awardVerifiedAdReward(callback);
   });
+  const debugGrant = dependencies.debugGrant ?? awardDebugAdReward;
+  const firebaseProjectId = process.env.FIREBASE_PROJECT_ID ?? "cayxana-9dc39";
+  const nonProductionWallet =
+    firebaseProjectId !== "cayxana-9dc39" || Boolean(process.env.FIRESTORE_EMULATOR_HOST);
+  const enableDebugGrant = dependencies.enableDebugGrant ??
+    (process.env.NODE_ENV === "development" &&
+      process.env.ENABLE_DEV_TOOLS === "true" &&
+      nonProductionWallet);
 
   async function authenticatedUid(request: Request, response: Response): Promise<string | null> {
     const authorization = request.get("authorization") ?? "";
@@ -111,4 +122,24 @@ export function registerRewardedAdRoutes(
       response.status(500).send("Callback processing failed");
     }
   });
+
+  if (enableDebugGrant) {
+    app.post("/api/rewards/ads/debug-grant", async (request, response): Promise<void> => {
+      const uid = await authenticatedUid(request, response);
+      if (!uid) return;
+      const requestId = request.query.requestId;
+      if (typeof requestId !== "string" || !/^[A-Fa-f0-9]{32}$/.test(requestId)) {
+        response.status(400).json({ error: "Invalid debug reward request" });
+        return;
+      }
+      try {
+        await debugGrant(uid, requestId);
+        // Returning the same success response on retries keeps the grant idempotent.
+        response.status(200).json({ credited: true, coinsAwarded: 50 });
+      } catch (error) {
+        console.warn(`[RewardedAds.debugGrant] failed reason=${safeFailureCode(error)}`);
+        response.status(500).json({ error: "Could not grant debug reward" });
+      }
+    });
+  }
 }

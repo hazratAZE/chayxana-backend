@@ -5,6 +5,44 @@ const ADMOB_KEYS_URL = "https://www.gstatic.com/admob/reward/verifier-keys.json"
 const CLAIM_TTL_MS = 15 * 60 * 1000;
 const REWARD_COINS = 50;
 
+/** Development-only direct grant. The route that exposes this must never be enabled in production. */
+export async function awardDebugAdReward(
+  uid: string,
+  requestId: string,
+  database: DatabaseLike = getFirestore() as unknown as DatabaseLike,
+): Promise<boolean> {
+  if (!uid.trim() || !/^[A-Fa-f0-9]{32}$/.test(requestId)) {
+    throw new Error("Invalid debug reward identity");
+  }
+  const walletRef = database.collection("wallets").doc(uid);
+  const transactionRef = walletRef.collection("transactions").doc(`debug-ad-${requestId}`);
+  return database.runTransaction(async (transaction) => {
+    const [walletSnapshot, rewardSnapshot] = await Promise.all([
+      transaction.get(walletRef),
+      transaction.get(transactionRef),
+    ]);
+    if (rewardSnapshot.exists) return false;
+    const wallet = walletSnapshot.data();
+    if (!walletSnapshot.exists || typeof wallet?.coins !== "number" ||
+        !Number.isSafeInteger(wallet.coins) || wallet.coins < 0 ||
+        typeof wallet.diamonds !== "number") {
+      throw new Error("Wallet is not available for ad reward");
+    }
+    transaction.update(walletRef, {
+      coins: wallet.coins + REWARD_COINS,
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+    transaction.create(transactionRef, {
+      type: "credit",
+      currency: "coins",
+      amount: REWARD_COINS,
+      reason: "debug_rewarded_ad",
+      createdAt: FieldValue.serverTimestamp(),
+    });
+    return true;
+  });
+}
+
 interface SnapshotLike {
   exists: boolean;
   data(): Record<string, unknown> | undefined;

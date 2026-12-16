@@ -348,8 +348,24 @@ export function placeDomino365Tile(
 export function getDomino365OpenEndsTotal(
   board: Domino365Board
 ): number {
-  return board.openEnds.reduce(
-    (total, end) => total + end.value,
-    0
-  );
+  const activeSpinnerBranches = new Set<Domino365PortId>();
+
+  if (board.spinner) {
+    for (const placed of board.tiles) {
+      const attachment = placed.attachment;
+      if (
+        attachment?.parentTileId === board.spinner.tileId &&
+        attachment.parentPortId.startsWith("spinner-branch-")
+      ) {
+        activeSpinnerBranches.add(attachment.parentPortId);
+      }
+    }
+  }
+
+  return board.openEnds.reduce((total, end) => {
+    const isUnusedSpinnerBranch =
+      end.portId.startsWith("spinner-branch-") &&
+      !activeSpinnerBranches.has(end.portId);
+    return total + (isUnusedSpinnerBranch ? 0 : end.value);
+  }, 0);
 }

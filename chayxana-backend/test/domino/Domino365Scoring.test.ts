@@ -9,7 +9,26 @@ import {
   calculateDomino365MoveScore,
 } from "../../src/games/domino/domino365/Domino365Scoring.js";
 
+
 describe("Domino365Scoring", () => {
+  function createActivatedSpinnerBoard() {
+    let board = createDomino365Board();
+    board = placeDomino365Tile(board, { id: "3-3", left: 3, right: 3 });
+    board = placeDomino365Tile(
+      board,
+      { id: "0-3", left: 0, right: 3 },
+      board.openEnds[0].id
+    );
+    const remainingDoubleEnd = board.openEnds.find(
+      (end) => end.sourceTileId === "3-3"
+    )!;
+    return placeDomino365Tile(
+      board,
+      { id: "3-4", left: 3, right: 4 },
+      remainingDoubleEnd.id
+    );
+  }
+
   it("should award 5 points for opening 0-5", () => {
     let board = createDomino365Board();
 
@@ -111,37 +130,81 @@ describe("Domino365Scoring", () => {
     assert.equal(result.points, 0);
   });
 
-  it("should count all four open ends after spinner activation", () => {
-    let board = createDomino365Board();
+  it("does not count unused spinner branches", () => {
+    const board = createActivatedSpinnerBoard();
 
-    board = placeDomino365Tile(
-      board,
-      { id: "3-3", left: 3, right: 3 }
-    );
-
-    board = placeDomino365Tile(
-      board,
-      { id: "0-3", left: 0, right: 3 },
-      board.openEnds[0].id
-    );
-
-    const remainingDoubleEnd = board.openEnds.find(
-      (end) => end.sourceTileId === "3-3"
-    )!;
-
-    board = placeDomino365Tile(
-      board,
-      { id: "3-4", left: 3, right: 4 },
-      remainingDoubleEnd.id
-    );
-
-    assert.equal(board.spinner?.tileId, "3-3");
     assert.equal(board.openEnds.length, 4);
-
     const result = calculateDomino365MoveScore(board);
 
-    assert.equal(result.openEndsTotal, 10);
-    assert.equal(result.points, 10);
+    // Only the actual left and right chain ends contribute until an arm is used.
+    assert.equal(result.openEndsTotal, 4);
+    assert.equal(result.points, 0);
+  });
+
+  it("counts only the spinner arm that has a placed tile", () => {
+    let board = createActivatedSpinnerBoard();
+    const upperEnd = board.openEnds.find(
+      (end) => end.portId === "spinner-branch-1"
+    )!;
+    board = placeDomino365Tile(
+      board,
+      { id: "3-1", left: 3, right: 1 },
+      upperEnd.id
+    );
+
+    const result = calculateDomino365MoveScore(board);
+    assert.equal(result.openEndsTotal, 5);
+    assert.equal(result.points, 5);
+  });
+
+  it("counts both spinner arms after each has a placed tile", () => {
+    let board = createActivatedSpinnerBoard();
+    const upperEnd = board.openEnds.find(
+      (end) => end.portId === "spinner-branch-1"
+    )!;
+    board = placeDomino365Tile(
+      board,
+      { id: "3-1", left: 3, right: 1 },
+      upperEnd.id
+    );
+
+    const lowerEnd = board.openEnds.find(
+      (end) => end.portId === "spinner-branch-2"
+    )!;
+    board = placeDomino365Tile(
+      board,
+      { id: "3-0", left: 3, right: 0 },
+      lowerEnd.id
+    );
+
+    const result = calculateDomino365MoveScore(board);
+    assert.equal(result.openEndsTotal, 5);
+    assert.equal(result.points, 5);
+  });
+
+  it("counts the current endpoint when an active spinner arm is extended", () => {
+    let board = createActivatedSpinnerBoard();
+    const upperEnd = board.openEnds.find(
+      (end) => end.portId === "spinner-branch-1"
+    )!;
+    board = placeDomino365Tile(
+      board,
+      { id: "3-1", left: 3, right: 1 },
+      upperEnd.id
+    );
+    const armEnd = board.openEnds.find(
+      (end) => end.sourceTileId === "3-1"
+    )!;
+    board = placeDomino365Tile(
+      board,
+      { id: "1-2", left: 1, right: 2 },
+      armEnd.id
+    );
+
+    const result = calculateDomino365MoveScore(board);
+    // Main ends total four, the extended active arm ends at two.
+    assert.equal(result.openEndsTotal, 6);
+    assert.equal(result.points, 0);
   });
 
   it("should reject scoring an empty board", () => {

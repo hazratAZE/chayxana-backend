@@ -56,7 +56,7 @@ export function getDomino365LayoutOrder(board: Domino365Board): string[] {
     board.tiles.map((placed, index) => [placed.tile.id, index])
   );
   const neighbors = new Map<string, string[]>(
-    board.tiles.map((placed) => [placed.tile.id, []])
+    board.tiles.map((placed): [string, string[]] => [placed.tile.id, []])
   );
   let hasBranch = false;
 

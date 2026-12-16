@@ -1,0 +1,89 @@
+import type { Application, Request, Response } from "express";
+import { verifyToken, type AuthUser } from "../services/firebase.js";
+import {
+  awardVerifiedAdReward,
+  createRewardedAdClaim,
+  getRewardedAdClaimStatus,
+  verifyAdMobRewardCallback,
+} from "../services/rewardedAdRewards.js";
+
+export interface RewardedAdRouteDependencies {
+  verify?: (token: string | undefined) => Promise<AuthUser>;
+  createClaim?: (uid: string) => Promise<{ claimId: string; expiresAt: number }>;
+  status?: (uid: string, claimId: string) => Promise<"pending" | "credited" | "expired">;
+  processCallback?: (rawQuery: string) => Promise<boolean>;
+}
+
+export function registerRewardedAdRoutes(
+  app: Application,
+  dependencies: RewardedAdRouteDependencies = {},
+): void {
+  const verify = dependencies.verify ?? verifyToken;
+  const createClaim = dependencies.createClaim ?? createRewardedAdClaim;
+  const status = dependencies.status ?? getRewardedAdClaimStatus;
+  const processCallback = dependencies.processCallback ?? (async (rawQuery) => {
+    const callback = await verifyAdMobRewardCallback(rawQuery);
+    return awardVerifiedAdReward(callback);
+  });
+
+  async function authenticatedUid(request: Request, response: Response): Promise<string | null> {
+    const authorization = request.get("authorization") ?? "";
+    const match = /^Bearer\s+(.+)$/i.exec(authorization);
+    if (!match) {
+      response.status(401).json({ error: "Authentication required" });
+      return null;
+    }
+    try {
+      const user = await verify(match[1]);
+      if (!user.uid?.trim()) {
+        response.status(401).json({ error: "Invalid authenticated user" });
+        return null;
+      }
+      return user.uid;
+    } catch {
+      response.status(401).json({ error: "Invalid authentication token" });
+      return null;
+    }
+  }
+
+  app.post("/api/rewards/ads/session", async (request, response): Promise<void> => {
+    const uid = await authenticatedUid(request, response);
+    if (!uid) return;
+    try {
+      response.status(201).json(await createClaim(uid));
+    } catch {
+      response.status(500).json({ error: "Could not start ad reward" });
+    }
+  });
+
+  app.get("/api/rewards/ads/status", async (request, response): Promise<void> => {
+    const uid = await authenticatedUid(request, response);
+    if (!uid) return;
+    const claimId = request.query.claimId;
+    if (typeof claimId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(claimId)) {
+      response.status(400).json({ error: "Invalid reward claim" });
+      return;
+    }
+    try {
+      response.status(200).json({ status: await status(uid, claimId) });
+    } catch {
+      response.status(404).json({ error: "Reward claim unavailable" });
+    }
+  });
+
+  app.get("/api/rewards/ads/ssv", async (request, response): Promise<void> => {
+    const originalUrl = request.originalUrl;
+    const queryIndex = originalUrl.indexOf("?");
+    if (queryIndex < 0) {
+      response.status(400).send("Invalid callback");
+      return;
+    }
+    try {
+      await processCallback(originalUrl.slice(queryIndex + 1));
+      response.status(200).send("OK");
+    } catch {
+      // Non-200 response lets AdMob retry temporary verifier / Firestore failures.
+      response.status(500).send("Callback processing failed");
+    }
+  });
+}

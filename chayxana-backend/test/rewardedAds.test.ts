@@ -53,7 +53,7 @@ describe("development rewarded ad grant route", () => {
     assert.deepEqual(received, [["verified-user", "a".repeat(32)]]);
   });
 
-  it("does not register the direct grant route when development is disabled", async () => {
+  it("can disable the direct grant route explicitly in tests", async () => {
     const app = express();
     registerRewardedAdRoutes(app, { enableDebugGrant: false });
     server = app.listen(0);
@@ -65,6 +65,20 @@ describe("development rewarded ad grant route", () => {
       { method: "POST" },
     );
     assert.equal(response.status, 404);
+  });
+
+  it("registers the grant route without extra environment configuration", async () => {
+    const app = express();
+    registerRewardedAdRoutes(app);
+    server = app.listen(0);
+    await once(server, "listening");
+    const address = server.address();
+    assert(address && typeof address === "object");
+    const response = await fetch(
+      `http://127.0.0.1:${address.port}/api/rewards/ads/debug-grant?requestId=${"c".repeat(32)}`,
+      { method: "POST" },
+    );
+    assert.equal(response.status, 401);
   });
 
 });

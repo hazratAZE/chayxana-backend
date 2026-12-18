@@ -51,13 +51,7 @@ export function registerRewardedAdRoutes(
     return awardVerifiedAdReward(callback);
   });
   const debugGrant = dependencies.debugGrant ?? awardDebugAdReward;
-  const projectId = process.env.FIREBASE_PROJECT_ID ?? "cayxana-9dc39";
-  const nonProductionWallet = projectId !== "cayxana-9dc39" ||
-    Boolean(process.env.FIRESTORE_EMULATOR_HOST);
-  const enableDebugGrant = dependencies.enableDebugGrant ??
-    (process.env.NODE_ENV === "development" &&
-      process.env.ENABLE_DEV_TOOLS === "true" &&
-      nonProductionWallet);
+  const enableDebugGrant = dependencies.enableDebugGrant ?? true;
 
   async function authenticatedUid(request: Request, response: Response): Promise<string | null> {
     const authorization = request.get("authorization") ?? "";

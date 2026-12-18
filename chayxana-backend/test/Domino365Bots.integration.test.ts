@@ -98,6 +98,8 @@ describe("Domino 365 bot room", () => {
         "/api/rewards/ads/status",
         "/api/rewards/ads/ssv",
         "POST /api/rewards/ads/debug-grant",
+        "/api/app-content/privacy-policy",
+        "/api/app-content/help-support",
       ]);
     } finally {
       if (previousNodeEnv === undefined) delete process.env.NODE_ENV;

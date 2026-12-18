@@ -4,12 +4,57 @@ import { FieldValue, getFirestore } from "firebase-admin/firestore";
 const ADMOB_KEYS_URL = "https://www.gstatic.com/admob/reward/verifier-keys.json";
 const CLAIM_TTL_MS = 15 * 60 * 1000;
 const REWARD_COINS = 50;
+export const AD_REWARD_COOLDOWN_MS = 8 * 60 * 60 * 1000;
+
+export interface RewardedAdAvailability {
+  canClaim: boolean;
+  nextAvailableAt: number | null;
+  remainingSeconds: number;
+}
+
+export class AdRewardCooldownError extends Error {
+  constructor(readonly availability: RewardedAdAvailability) {
+    super("Ad reward cooldown active");
+    this.name = "AdRewardCooldownError";
+  }
+}
+
+function timestampMillis(value: unknown): number | null {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "object" && value !== null) {
+    const candidate = value as { toMillis?: () => number; seconds?: number };
+    if (typeof candidate.toMillis === "function") return candidate.toMillis();
+    if (typeof candidate.seconds === "number") return candidate.seconds * 1000;
+  }
+  return null;
+}
+
+function availabilityFor(lastClaimValue: unknown, nowMillis: number): RewardedAdAvailability {
+  const lastClaimAt = timestampMillis(lastClaimValue);
+  if (lastClaimAt === null) {
+    return { canClaim: true, nextAvailableAt: null, remainingSeconds: 0 };
+  }
+  const nextAvailableAt = lastClaimAt + AD_REWARD_COOLDOWN_MS;
+  const remainingSeconds = Math.max(0, Math.ceil((nextAvailableAt - nowMillis) / 1000));
+  return {
+    canClaim: remainingSeconds === 0,
+    nextAvailableAt: remainingSeconds === 0 ? null : nextAvailableAt,
+    remainingSeconds,
+  };
+}
+
+function requireCooldownComplete(lastClaimValue: unknown, nowMillis: number): void {
+  const availability = availabilityFor(lastClaimValue, nowMillis);
+  if (!availability.canClaim) throw new AdRewardCooldownError(availability);
+}
 
 /** Direct reward grants are reserved for a non-production development server. */
 export async function awardDebugAdReward(
   uid: string,
   requestId: string,
   database: DatabaseLike = getFirestore() as unknown as DatabaseLike,
+  now: () => number = () => Date.now(),
+  serverTimestamp: () => unknown = () => FieldValue.serverTimestamp(),
 ): Promise<boolean> {
   if (!uid.trim() || !/^[A-Fa-f0-9]{32}$/.test(requestId)) {
     throw new Error("Invalid debug reward identity");
@@ -28,16 +73,18 @@ export async function awardDebugAdReward(
         typeof wallet.diamonds !== "number") {
       throw new Error("Wallet is not available for ad reward");
     }
+    requireCooldownComplete(wallet.adRewardLastClaimAt, now());
     transaction.update(walletRef, {
       coins: wallet.coins + REWARD_COINS,
-      updatedAt: FieldValue.serverTimestamp(),
+      adRewardLastClaimAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
     });
     transaction.create(transactionRef, {
       type: "credit",
       currency: "coins",
       amount: REWARD_COINS,
       reason: "debug_rewarded_ad",
-      createdAt: FieldValue.serverTimestamp(),
+      createdAt: serverTimestamp(),
     });
     return true;
   });
@@ -164,13 +211,29 @@ export async function createRewardedAdClaim(
   if (!uid.trim()) throw new Error("Authenticated UID is required");
   const claimId = randomUUID();
   const expiresAt = Date.now() + CLAIM_TTL_MS;
-  await database.collection("rewardedAdClaims").doc(claimId).set({
-    uid,
-    status: "pending",
-    createdAt: FieldValue.serverTimestamp(),
-    expiresAt,
+  const walletRef = database.collection("wallets").doc(uid);
+  const claimRef = database.collection("rewardedAdClaims").doc(claimId);
+  await database.runTransaction(async (transaction) => {
+    const walletSnapshot = await transaction.get(walletRef);
+    requireCooldownComplete(walletSnapshot.data()?.adRewardLastClaimAt, Date.now());
+    transaction.create(claimRef, {
+      uid,
+      status: "pending",
+      createdAt: FieldValue.serverTimestamp(),
+      expiresAt,
+    });
   });
   return { claimId, expiresAt };
+}
+
+export async function getRewardedAdAvailability(
+  uid: string,
+  database: DatabaseLike = getFirestore() as unknown as DatabaseLike,
+  now: () => number = () => Date.now(),
+): Promise<RewardedAdAvailability> {
+  if (!uid.trim()) throw new Error("Authenticated UID is required");
+  const wallet = await database.collection("wallets").doc(uid).get();
+  return availabilityFor(wallet.data()?.adRewardLastClaimAt, now());
 }
 
 export async function awardVerifiedAdReward(
@@ -203,9 +266,20 @@ export async function awardVerifiedAdReward(
         typeof wallet.diamonds !== "number") {
       throw new Error("Wallet is not available for ad reward");
     }
+    try {
+      requireCooldownComplete(wallet.adRewardLastClaimAt, now());
+    } catch (error) {
+      if (!(error instanceof AdRewardCooldownError)) throw error;
+      transaction.update(claimRef, {
+        status: "expired",
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+      return false;
+    }
 
     transaction.update(walletRef, {
       coins: wallet.coins + REWARD_COINS,
+      adRewardLastClaimAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp(),
     });
     transaction.create(transactionRef, {

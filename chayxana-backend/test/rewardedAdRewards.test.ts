@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "mocha";
-import { awardDebugAdReward } from "../src/services/rewardedAdRewards.js";
+import {
+  AD_REWARD_COOLDOWN_MS,
+  AdRewardCooldownError,
+  awardDebugAdReward,
+} from "../src/services/rewardedAdRewards.js";
 
 class MemoryDatabase {
   readonly documents = new Map<string, Record<string, unknown>>();
@@ -64,5 +68,34 @@ describe("development rewarded ad grant", () => {
     );
     assert.equal(rewardEntries.length, 1);
     assert.equal(rewardEntries[0]?.[1].reason, "debug_rewarded_ad");
+  });
+
+  it("allows only one reward per eight-hour server-time window", async () => {
+    const database = new MemoryDatabase();
+    database.documents.set("wallets/alice", { coins: 25, diamonds: 7 });
+    let now = 1_800_000_000_000;
+    const serverTimestamp = () => {
+      const stampedAt = now;
+      return { toMillis: () => stampedAt };
+    };
+
+    assert.equal(await awardDebugAdReward(
+      "alice", "1".repeat(32), database as never, () => now, serverTimestamp,
+    ), true);
+    await assert.rejects(
+      awardDebugAdReward(
+        "alice", "2".repeat(32), database as never, () => now, serverTimestamp,
+      ),
+      (error: unknown) => error instanceof AdRewardCooldownError &&
+        error.availability.remainingSeconds === 8 * 60 * 60,
+    );
+    assert.equal(database.documents.get("wallets/alice")?.coins, 75);
+    assert.equal(database.documents.get("wallets/alice")?.diamonds, 7);
+
+    now += AD_REWARD_COOLDOWN_MS;
+    assert.equal(await awardDebugAdReward(
+      "alice", "3".repeat(32), database as never, () => now, serverTimestamp,
+    ), true);
+    assert.equal(database.documents.get("wallets/alice")?.coins, 125);
   });
 });

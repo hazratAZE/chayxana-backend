@@ -93,6 +93,11 @@ describe("Domino 365 bot room", () => {
         "POST /api/wallet/initialize",
         "/api/rewards/daily/status",
         "POST /api/rewards/daily/claim",
+        "POST /api/rewards/ads/session",
+        "/api/rewards/ads/availability",
+        "/api/rewards/ads/status",
+        "/api/rewards/ads/ssv",
+        "POST /api/rewards/ads/debug-grant",
       ]);
     } finally {
       if (previousNodeEnv === undefined) delete process.env.NODE_ENV;

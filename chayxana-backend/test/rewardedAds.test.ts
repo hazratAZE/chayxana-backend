@@ -4,6 +4,7 @@ import express from "express";
 import type { Server } from "node:http";
 import { afterEach, describe, it } from "mocha";
 import { registerRewardedAdRoutes } from "../src/routes/rewardedAds.js";
+import { AdRewardCooldownError } from "../src/services/rewardedAdRewards.js";
 
 describe("development rewarded ad grant route", () => {
   let server: Server | undefined;
@@ -65,6 +66,35 @@ describe("development rewarded ad grant route", () => {
       { method: "POST" },
     );
     assert.equal(response.status, 404);
+  });
+
+  it("returns the authoritative cooldown when a debug reward is too early", async () => {
+    const app = express();
+    registerRewardedAdRoutes(app, {
+      verify: async () => ({ uid: "verified-user" }),
+      debugGrant: async () => {
+        throw new AdRewardCooldownError({
+          canClaim: false,
+          nextAvailableAt: 1_900_000_000_000,
+          remainingSeconds: 28_800,
+        });
+      },
+    });
+    server = app.listen(0);
+    await once(server, "listening");
+    const address = server.address();
+    assert(address && typeof address === "object");
+    const response = await fetch(
+      `http://127.0.0.1:${address.port}/api/rewards/ads/debug-grant?requestId=${"d".repeat(32)}`,
+      { method: "POST", headers: { authorization: "Bearer signed-token" } },
+    );
+
+    assert.equal(response.status, 429);
+    assert.deepEqual(await response.json(), {
+      canClaim: false,
+      nextAvailableAt: 1_900_000_000_000,
+      remainingSeconds: 28_800,
+    });
   });
 
   it("registers the grant route without extra environment configuration", async () => {

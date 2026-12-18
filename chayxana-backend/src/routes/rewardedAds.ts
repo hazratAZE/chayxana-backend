@@ -1,9 +1,11 @@
 import type { Application, Request, Response } from "express";
 import { verifyToken, type AuthUser } from "../services/firebase.js";
 import {
+  AdRewardCooldownError,
   awardVerifiedAdReward,
   awardDebugAdReward,
   createRewardedAdClaim,
+  getRewardedAdAvailability,
   getRewardedAdClaimStatus,
   verifyAdMobRewardCallback,
 } from "../services/rewardedAdRewards.js";
@@ -22,6 +24,7 @@ function safeFailureCode(error: unknown): string {
     "Reward claim does not belong to callback user",
     "Reward claim is expired or inactive",
     "Wallet is not available for ad reward",
+    "Ad reward cooldown active",
   ]);
   if (knownReasons.has(error.message)) return error.message.replaceAll(" ", "_");
   const code = (error as Error & { code?: unknown }).code;
@@ -34,6 +37,11 @@ export interface RewardedAdRouteDependencies {
   verify?: (token: string | undefined) => Promise<AuthUser>;
   createClaim?: (uid: string) => Promise<{ claimId: string; expiresAt: number }>;
   status?: (uid: string, claimId: string) => Promise<"pending" | "credited" | "expired">;
+  availability?: (uid: string) => Promise<{
+    canClaim: boolean;
+    nextAvailableAt: number | null;
+    remainingSeconds: number;
+  }>;
   processCallback?: (rawQuery: string) => Promise<boolean>;
   debugGrant?: (uid: string, requestId: string) => Promise<boolean>;
   enableDebugGrant?: boolean;
@@ -46,6 +54,7 @@ export function registerRewardedAdRoutes(
   const verify = dependencies.verify ?? verifyToken;
   const createClaim = dependencies.createClaim ?? createRewardedAdClaim;
   const status = dependencies.status ?? getRewardedAdClaimStatus;
+  const availability = dependencies.availability ?? getRewardedAdAvailability;
   const processCallback = dependencies.processCallback ?? (async (rawQuery) => {
     const callback = await verifyAdMobRewardCallback(rawQuery);
     return awardVerifiedAdReward(callback);
@@ -79,8 +88,23 @@ export function registerRewardedAdRoutes(
     try {
       response.status(201).json(await createClaim(uid));
     } catch (error) {
+      if (error instanceof AdRewardCooldownError) {
+        response.status(429).json(error.availability);
+        return;
+      }
       console.warn(`[RewardedAds.session] failed reason=${safeFailureCode(error)}`);
       response.status(500).json({ error: "Could not start ad reward" });
+    }
+  });
+
+  app.get("/api/rewards/ads/availability", async (request, response): Promise<void> => {
+    const uid = await authenticatedUid(request, response);
+    if (!uid) return;
+    try {
+      response.status(200).json(await availability(uid));
+    } catch (error) {
+      console.warn(`[RewardedAds.availability] failed reason=${safeFailureCode(error)}`);
+      response.status(500).json({ error: "Could not load ad reward availability" });
     }
   });
 
@@ -130,6 +154,10 @@ export function registerRewardedAdRoutes(
         await debugGrant(uid, requestId);
         response.status(200).json({ credited: true, coinsAwarded: 50 });
       } catch (error) {
+        if (error instanceof AdRewardCooldownError) {
+          response.status(429).json(error.availability);
+          return;
+        }
         console.warn(`[RewardedAds.debugGrant] failed reason=${safeFailureCode(error)}`);
         response.status(500).json({ error: "Could not grant debug reward" });
       }

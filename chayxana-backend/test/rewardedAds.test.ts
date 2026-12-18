@@ -66,4 +66,5 @@ describe("development rewarded ad grant route", () => {
     );
     assert.equal(response.status, 404);
   });
+
 });

@@ -51,9 +51,9 @@ export function registerRewardedAdRoutes(
     return awardVerifiedAdReward(callback);
   });
   const debugGrant = dependencies.debugGrant ?? awardDebugAdReward;
-  const firebaseProjectId = process.env.FIREBASE_PROJECT_ID ?? "cayxana-9dc39";
-  const nonProductionWallet =
-    firebaseProjectId !== "cayxana-9dc39" || Boolean(process.env.FIRESTORE_EMULATOR_HOST);
+  const projectId = process.env.FIREBASE_PROJECT_ID ?? "cayxana-9dc39";
+  const nonProductionWallet = projectId !== "cayxana-9dc39" ||
+    Boolean(process.env.FIRESTORE_EMULATOR_HOST);
   const enableDebugGrant = dependencies.enableDebugGrant ??
     (process.env.NODE_ENV === "development" &&
       process.env.ENABLE_DEV_TOOLS === "true" &&
@@ -134,7 +134,6 @@ export function registerRewardedAdRoutes(
       }
       try {
         await debugGrant(uid, requestId);
-        // Returning the same success response on retries keeps the grant idempotent.
         response.status(200).json({ credited: true, coinsAwarded: 50 });
       } catch (error) {
         console.warn(`[RewardedAds.debugGrant] failed reason=${safeFailureCode(error)}`);

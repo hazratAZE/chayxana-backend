@@ -5,7 +5,7 @@ const ADMOB_KEYS_URL = "https://www.gstatic.com/admob/reward/verifier-keys.json"
 const CLAIM_TTL_MS = 15 * 60 * 1000;
 const REWARD_COINS = 50;
 
-/** Development-only direct grant. The route that exposes this must never be enabled in production. */
+/** Direct reward grants are reserved for a non-production development server. */
 export async function awardDebugAdReward(
   uid: string,
   requestId: string,

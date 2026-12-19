@@ -1,4 +1,4 @@
-import {
+﻿import {
   defineServer,
   defineRoom,
   monitor,
@@ -6,6 +6,7 @@ import {
   createRouter,
   createEndpoint,
 } from "colyseus";
+import express from "express";
 
 /**
  * Import your Room files
@@ -75,6 +76,7 @@ export function createAppConfig(enableBotRoom = !isDomino365BotsDisabled()) {
      * Bind custom Express routes here.
      */
     express: (app) => {
+      app.use(express.json());
       registerWalletRoutes(app);
       registerDailyRewardRoutes(app);
       registerRewardedAdRoutes(app);

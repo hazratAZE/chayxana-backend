@@ -1,19 +1,22 @@
-import { randomUUID } from "node:crypto";
-import type { Application, Request, Response } from "express";
+﻿import type { Application, Request, Response } from "express";
 import { verifyToken, type AuthUser } from "../services/firebase.js";
 import { publishSystemAnnouncement, SystemAnnouncementPushError, type SystemAnnouncementPublishResult } from "../services/systemAnnouncements.js";
+
 export interface SystemAnnouncementRouteDependencies {
   verify?: (token: string | undefined) => Promise<AuthUser>;
   adminUids?: string[];
   publish?: (input: { id: string; title: string; body: string }) => Promise<SystemAnnouncementPublishResult>;
 }
+
 function configuredAdminUids(value = process.env.SYSTEM_ANNOUNCEMENT_ADMIN_UIDS): string[] {
   return (value ?? "").split(",").map((uid) => uid.trim()).filter(Boolean);
 }
+
 export function registerSystemAnnouncementRoutes(app: Application, dependencies: SystemAnnouncementRouteDependencies = {}): void {
   const verify = dependencies.verify ?? verifyToken;
   const admins = dependencies.adminUids ?? configuredAdminUids();
   const publish = dependencies.publish ?? publishSystemAnnouncement;
+
   async function authenticatedUid(request: Request, response: Response): Promise<string | null> {
     const match = /^Bearer\s+(.+)$/i.exec(request.get("authorization") ?? "");
     if (!match) { response.status(401).json({ error: "Authentication required" }); return null; }
@@ -23,6 +26,7 @@ export function registerSystemAnnouncementRoutes(app: Application, dependencies:
       return user.uid;
     } catch { response.status(401).json({ error: "Invalid authentication token" }); return null; }
   }
+
   app.post("/api/admin/announcements/system", async (request: Request, response: Response): Promise<void> => {
     const uid = await authenticatedUid(request, response);
     if (!uid) return;
@@ -33,10 +37,10 @@ export function registerSystemAnnouncementRoutes(app: Application, dependencies:
     const requestedId = request.body?.announcementId;
     if (!title || title.length > 100 || !body || body.length > 2000) { response.status(400).json({ error: "Invalid announcement title or body" }); return; }
     if (requestedId !== undefined && (typeof requestedId !== "string" || !/^[A-Za-z0-9_-]{8,128}$/.test(requestedId))) { response.status(400).json({ error: "Invalid announcementId" }); return; }
-    const id = requestedId ?? randomUUID();
+
     try {
-      const result = await publish({ id, title, body });
-      response.status(201).json({ published: true, pushSent: true, ...result });
+      const result = await publish({ id: requestedId, title, body });
+      response.status(201).json({ published: true, ...result });
     } catch (error) {
       if (error instanceof SystemAnnouncementPushError) {
         response.status(503).json({ published: true, pushSent: false, announcementId: error.announcementId, error: "Announcement saved, but push delivery failed" });

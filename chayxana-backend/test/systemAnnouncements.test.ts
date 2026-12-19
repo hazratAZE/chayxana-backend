@@ -1,0 +1,72 @@
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import express from "express";
+import type { Server } from "node:http";
+import { afterEach, describe, it } from "mocha";
+import { registerSystemAnnouncementRoutes } from "../src/routes/systemAnnouncements.js";
+describe("system announcement API", () => {
+  let server: Server | undefined;
+  let published: Array<{ id: string; title: string; body: string }>;
+  afterEach(async () => {
+    if (!server) return;
+    const closing = once(server, "close");
+    server.close();
+    await closing;
+    server = undefined;
+  });
+  async function start(options: {
+    adminUids?: string[];
+    verify?: (token: string | undefined) => Promise<{ uid: string }>;
+    publish?: (input: { id: string; title: string; body: string }) => Promise<{ announcementId: string; pushMessageId: string }>;
+  } = {}) {
+    published = [];
+    const app = express();
+    app.use(express.json());
+    registerSystemAnnouncementRoutes(app, {
+      adminUids: options.adminUids ?? ["admin-uid"],
+      verify: options.verify ?? (async (token) => { if (token !== "valid") throw new Error("invalid"); return { uid: "admin-uid" }; }),
+      publish: options.publish ?? (async (input) => { published.push(input); return { announcementId: input.id, pushMessageId: "fcm-message-id" }; }),
+    });
+    server = app.listen(0);
+    await once(server, "listening");
+    const address = server.address();
+    assert(address && typeof address === "object");
+    return "http://127.0.0.1:" + address.port + "/api/admin/announcements/system";
+  }
+  it("requires a verified admin and publishes validated notice content", async () => {
+    const url = await start();
+    const response = await fetch(url, {
+      method: "POST", headers: { authorization: "Bearer valid", "content-type": "application/json" },
+      body: JSON.stringify({ announcementId: "release_2026", title: "New version", body: "Version 1.1 is available." }),
+    });
+    assert.equal(response.status, 201);
+    assert.deepEqual(await response.json(), { published: true, pushSent: true, announcementId: "release_2026", pushMessageId: "fcm-message-id" });
+    assert.deepEqual(published, [{ id: "release_2026", title: "New version", body: "Version 1.1 is available." }]);
+  });
+  it("rejects non-admin users and invalid tokens", async () => {
+    let url = await start({ verify: async () => ({ uid: "player" }) });
+    let response = await fetch(url, {
+      method: "POST", headers: { authorization: "Bearer valid", "content-type": "application/json" },
+      body: JSON.stringify({ title: "Title", body: "Body" }),
+    });
+    assert.equal(response.status, 403);
+    const closing = once(server!, "close");
+    server!.close();
+    await closing;
+    server = undefined;
+    url = await start();
+    response = await fetch(url, {
+      method: "POST", headers: { authorization: "Bearer invalid", "content-type": "application/json" },
+      body: JSON.stringify({ title: "Title", body: "Body" }),
+    });
+    assert.equal(response.status, 401);
+  });
+  it("rejects missing announcement fields", async () => {
+    const url = await start();
+    const response = await fetch(url, {
+      method: "POST", headers: { authorization: "Bearer valid", "content-type": "application/json" },
+      body: JSON.stringify({ title: " ", body: "Body" }),
+    });
+    assert.equal(response.status, 400);
+  });
+});

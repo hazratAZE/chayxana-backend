@@ -3,7 +3,7 @@ import type { ColyseusTestServer } from "@colyseus/testing";
 import appConfig from "../src/app.config.js";
 import { Domino365RoomState } from "../src/rooms/schema/Domino365RoomState.js";
 import type { Domino365PublicRoomListing } from "../src/rooms/Domino365RoomListing.js";
-import { getTestServer } from "./testServer.js";
+import { getTestServer, readyUp } from "./testServer.js";
 
 describe("Domino 365 public room listing", () => {
   let colyseus: ColyseusTestServer<typeof appConfig>;
@@ -134,7 +134,7 @@ describe("Domino 365 public room listing", () => {
 
     const clients = [];
     for (let i = 0; i < 4; i++) clients.push(await colyseus.connectTo(room));
-    assert.strictEqual(room.state.status, "playing");
+    assert.strictEqual(room.state.status, "waiting");
     assert.strictEqual(room.state.players.length, 4);
     await lobby.waitForRooms((items) => !items.some((item) => item.roomId === room.roomId));
     await Promise.all(clients.map((client) => client.leave()));
@@ -202,10 +202,12 @@ describe("Domino 365 public room listing", () => {
 
     const room = await colyseus.createRoom<Domino365RoomState>("domino365", { stake: 400 });
     await waitFor(() => received.some((items) => items.some((item) => item.roomId === room.roomId)));
-    for (let i = 0; i < 4; i++) await colyseus.connectTo(room);
+    const players = [];
+    for (let i = 0; i < 4; i++) players.push(await colyseus.connectTo(room));
     await waitFor(() => received.some((items) => !items.some((item) => item.roomId === room.roomId)));
     assert.strictEqual(room.state.players.length, 4);
-    assert.strictEqual(room.state.status, "playing");
+    readyUp(players);
+    await waitFor(() => room.state.status === "playing");
 
     await room.disconnect();
 

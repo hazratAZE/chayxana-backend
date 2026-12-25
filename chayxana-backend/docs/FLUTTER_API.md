@@ -175,13 +175,14 @@ Növbəni növbəti oyunçuya ötürmək üçün (pas vermək).
 - **Qaydalar:** Oyunçunun əlində masaya qoyula biləcək ən azı 1 ədəd daş varsa, server pas verməyə icazə vermir və `game_error` qaytarır: `"Player has a playable tile and cannot pass"`.
 
 ### 4.5 `ready` (`Domino365Room.ts:146-223`)
-Raund başa çatdıqdan sonra növbəti raunda başlamağa hazır olduğunu bildirir.
+Gözləmə otağında oyuna, raund başa çatdıqdan sonra isə növbəti raunda hazır olduğunu bildirir.
 - **Format:**
   ```json
   {}
   ```
 - **Qaydalar:**
-  - Yalnız `state.status === "round_ended"` olduqda qəbul edilir.
+  - `state.status` `"waiting"` və ya `"round_ended"` olduqda qəbul edilir.
+  - Oyun yalnız 4 yer dolduqda və hamı qoşulu və hazır olduqda başlayır. Oyun başlayanda `ready` sıfırlanır.
   - Oyun `finished` olubsa və ya raund hələ davam edirsə, xəta atır.
   - `domino365` otaqinda 4 real oyuncu, `domino365-bots` otaqinda ise yalniz 2 real oyuncu `ready` gondermelidir; botlar avtomatik hazir sayilir.
 
@@ -238,19 +239,19 @@ Yalnız `waiting` statusunda oyunçu otaqdan çıxarsa yayımlanır.
 ```
 
 #### `waiting_room_updated` (`Domino365Room.ts:381-389`)
-`waiting` statusunda oyunçu çıxdıqda və komandalar yenidən balanslaşdırıldıqda yayımlanır.
+`waiting` statusunda oyunçu qoşulduqda, çıxdıqda və ya hazır olduqda yayımlanır.
 ```json
 {
   "players": [
-    { "sessionId": "id_1", "name": "Player 1", "teamId": "A", "seatIndex": 0 },
-    { "sessionId": "id_2", "name": "Player 2", "teamId": "B", "seatIndex": 1 }
+    { "sessionId": "id_1", "name": "Player 1", "teamId": "A", "seatIndex": 0, "ready": true },
+    { "sessionId": "id_2", "name": "Player 2", "teamId": "B", "seatIndex": 1, "ready": false }
   ],
   "playerCount": 2
 }
 ```
 
 #### `game_started` (`Domino365Room.ts:424-428`)
-4 oyunçu tamamlandıqda və ilk raund başladıqda yayımlanır.
+4 oyunçunun hamısı hazır olduqda və ilk raund başladıqda yayımlanır.
 ```json
 {
   "roundNumber": 1,
@@ -376,7 +377,7 @@ Oyunçu oyunu tərk etdikdə və ya 30 saniyəlik reconnect vaxtı bitdikdə yay
 stateDiagram-v2
     [*] --> waiting: Otaq yaradılır
     waiting --> waiting: Oyunçular qoşulur (1-3 nəfər)
-    waiting --> playing: 4-cü oyunçu qoşulduqda (startGame, lock)
+    waiting --> playing: 4 oyunçunun hamısı qoşulu və hazır olduqda (startGame, lock)
     
     playing --> playing: play_tile / pass_turn (turn timer 25s)
     

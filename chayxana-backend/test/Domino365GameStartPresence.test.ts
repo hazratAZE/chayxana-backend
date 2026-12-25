@@ -4,7 +4,7 @@ import { ColyseusTestServer } from "@colyseus/testing";
 import appConfig from "../src/app.config.js";
 import { Domino365RoomState } from "../src/rooms/schema/Domino365RoomState.js";
 import { Domino365Room } from "../src/rooms/Domino365Room.js";
-import { getTestServer, resetMockAuth } from "./testServer.js";
+import { getTestServer, readyUp, resetMockAuth } from "./testServer.js";
 
 async function waitFor(condition: () => boolean, timeoutMs = 2500): Promise<void> {
   const start = Date.now();
@@ -28,7 +28,7 @@ describe("Domino 365 Safe Game Start & Reconnect Tests", () => {
     await colyseus.cleanup();
   });
 
-  it("4 players Online -> game starts automatically", async () => {
+  it("4 players Online -> game starts only after the last one is ready", async () => {
     const room = await colyseus.createRoom<Domino365RoomState>("domino365", {});
     const clients = [];
 
@@ -40,9 +40,23 @@ describe("Domino 365 Safe Game Start & Reconnect Tests", () => {
       );
     }
 
+    let lastPayload: any = null;
+    clients[3].onMessage("waiting_room_updated", (data: any) => { lastPayload = data; });
+    readyUp(clients.slice(0, 3));
+    readyUp(clients.slice(0, 1)); // pressing twice must not count twice
+    await waitFor(() => room.state.players.filter((p) => p.ready).length === 3);
+    await waitFor(() => lastPayload?.players.filter((p: any) => p.ready).length === 3);
+    await new Promise((r) => setTimeout(r, 50));
+    assert.strictEqual(room.state.status, "waiting");
+
+    readyUp(clients.slice(3));
     await waitFor(() => room.state.status === "playing");
 
     assert.strictEqual(room.state.status, "playing");
+    assert.ok(
+      room.state.players.every((p) => !p.ready),
+      "ready must be cleared so the next round waits for everyone again"
+    );
     assert.strictEqual(room.state.players.length, 4);
     assert.ok(room.state.players.every((p) => p.connected === true));
     assert.strictEqual(room.state.roundNumber, 1);
@@ -73,6 +87,9 @@ describe("Domino 365 Safe Game Start & Reconnect Tests", () => {
     const client4 = await colyseus.connectTo(room, { name: "Player 4" });
     await waitFor(() => room.state.players.length === 4);
 
+    readyUp([client1, client3, client4]);
+    await waitFor(() => room.state.players.filter((p) => p.ready).length === 3);
+
     // Otaqda 4 oyunçu var, amma 1-i Offline-dır
     assert.strictEqual(room.state.players.length, 4);
     assert.strictEqual(room.state.players[1].connected, false);
@@ -93,7 +110,7 @@ describe("Domino 365 Safe Game Start & Reconnect Tests", () => {
     await client4.leave();
   });
 
-  it("Offline player reconnects -> game starts automatically when all 4 are connected", async () => {
+  it("Offline player reconnects -> game starts when all 4 are connected and ready", async () => {
     const room = await colyseus.createRoom<Domino365RoomState>("domino365", {});
 
     const client1 = await colyseus.connectTo(room, { name: "Player 1" });
@@ -102,6 +119,9 @@ describe("Domino 365 Safe Game Start & Reconnect Tests", () => {
 
     await waitFor(() => room.state.players.length === 3);
 
+    // Player 2 is ready before losing the connection and must stay ready.
+    readyUp([client2]);
+    await waitFor(() => room.state.players[1].ready);
     const client2ReconToken = client2.reconnectionToken;
 
     // Player 2 disconnects unexpectedly
@@ -112,12 +132,14 @@ describe("Domino 365 Safe Game Start & Reconnect Tests", () => {
     const client4 = await colyseus.connectTo(room, { name: "Player 4" });
     await waitFor(() => room.state.players.length === 4);
 
+    readyUp([client1, client3, client4]);
+    await waitFor(() => room.state.players.every((p) => p.ready));
     assert.strictEqual(room.state.status, "waiting");
 
     // Player 2 reconnects within 30s window using Colyseus reconnect token
     const reconnectedClient2 = await colyseus.sdk.reconnect(client2ReconToken);
 
-    // İndi bütün 4 oyunçu da Online-dır -> oyun avtomatik başlamalıdır!
+    // İndi bütün 4 oyunçu da Online və hazırdır -> oyun başlamalıdır!
     await waitFor(() => room.state.status === "playing");
 
     assert.strictEqual(room.state.status, "playing");
@@ -177,6 +199,7 @@ describe("Domino 365 Safe Game Start & Reconnect Tests", () => {
       clients.push(await colyseus.connectTo(room, { name: `P${i + 1}` }));
     }
 
+    readyUp(clients);
     await waitFor(() => room.state.status === "playing");
     assert.strictEqual(room.state.status, "playing");
 

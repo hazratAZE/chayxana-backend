@@ -4,7 +4,7 @@ import { ColyseusTestServer } from "@colyseus/testing";
 import appConfig from "../src/app.config.js";
 import { Domino365RoomState } from "../src/rooms/schema/Domino365RoomState.js";
 import { Domino365Room } from "../src/rooms/Domino365Room.js";
-import { getTestServer } from "./testServer.js";
+import { getTestServer, readyUp } from "./testServer.js";
 
 describe("Domino 365 Real Multiplayer Integration Tests", () => {
   let colyseus: ColyseusTestServer<typeof appConfig>;
@@ -34,6 +34,9 @@ describe("Domino 365 Real Multiplayer Integration Tests", () => {
       });
       clients.push(client);
     }
+
+    readyUp(clients);
+    await waitForCondition(() => room.state.status === "playing");
 
     // Request private hand for all clients to ensure hand reception
     for (const client of clients) {
@@ -84,7 +87,7 @@ describe("Domino 365 Real Multiplayer Integration Tests", () => {
     });
   }
 
-  it("should connect 4 players to the same room and automatically start the game", async () => {
+  it("should connect 4 players to the same room and start the game once all are ready", async () => {
     const { room, clients } = await createFourPlayers();
 
     assert.strictEqual(clients.length, 4);

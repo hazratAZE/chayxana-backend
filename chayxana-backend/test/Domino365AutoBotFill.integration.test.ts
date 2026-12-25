@@ -2,7 +2,7 @@ import assert from "assert";
 import { ColyseusTestServer } from "@colyseus/testing";
 import appConfig from "../src/app.config.js";
 import { Domino365RoomState } from "../src/rooms/schema/Domino365RoomState.js";
-import { getTestServer, resetMockAuth } from "./testServer.js";
+import { getTestServer, resetMockAuth, readyUp } from "./testServer.js";
 
 const waitFor = async (condition: () => boolean, timeoutMs = 3000) => {
   const started = Date.now();
@@ -68,7 +68,8 @@ describe("Domino 365 automatic bot fill", () => {
     return { room, clock };
   }
 
-  async function fill(room: any, clock: ReturnType<typeof installFakeClock>) {
+  async function fill(room: any, clock: ReturnType<typeof installFakeClock>, client: any) {
+    readyUp([client]);
     while (room.state.players.length < 4) {
       const timer = clock.pending(5000)[0];
       assert.ok(timer, "one 5000 ms bot-fill timer should be pending");
@@ -93,6 +94,9 @@ describe("Domino 365 automatic bot fill", () => {
       assert.ok(count <= 4);
       assert.strictEqual(room.state.players.filter((p) => p.isBot).length, count - 1);
     }
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.strictEqual(starts, 0, "bots alone must not start the game");
+    readyUp([client]);
     await waitFor(() => starts === 1);
     const autoBots = room.state.players.filter((p) => p.isBot);
     for (const bot of autoBots) {
@@ -120,6 +124,10 @@ describe("Domino 365 automatic bot fill", () => {
     await clock.fire(clock.pending(5000)[0]);
     assert.strictEqual(room.state.players.length, 4);
     assert.strictEqual(room.state.players.filter((p) => p.isBot).length, 2);
+    readyUp([first]);
+    await waitFor(() => room.state.players[0].ready);
+    assert.strictEqual(room.state.status, "waiting");
+    readyUp([second]);
     await waitFor(() => room.state.status === "playing");
     clock.restore();
     await first.leave();
@@ -144,7 +152,7 @@ describe("Domino 365 automatic bot fill", () => {
   it("bots play legal moves and pass when no legal move exists", async () => {
     const { room, clock } = await setup();
     const client = await colyseus.connectTo(room, { name: "Human" });
-    await fill(room, clock);
+    await fill(room, clock, client);
     const internal = room as any;
     const bot = room.state.players.find((p) => p.isBot)!;
     internal.game.roundNumber = 2;
@@ -245,6 +253,8 @@ describe("Domino 365 automatic bot fill", () => {
     const returning = await colyseus.connectTo(room, { name: "Human B" });
     assert.strictEqual(graceTimer.cleared, true);
 
+    readyUp([returning]);
+    await waitFor(() => room.state.players.every((player) => player.ready));
     while (room.state.status === "waiting") {
       const fillTimer = clock.pending(5000)[0];
       assert.ok(fillTimer);
@@ -291,7 +301,7 @@ describe("Domino 365 automatic bot fill", () => {
   it("clears pending fill and bot-turn timers on disposal", async () => {
     const { room, clock } = await setup();
     const client = await colyseus.connectTo(room, { name: "Human" });
-    await fill(room, clock);
+    await fill(room, clock, client);
     const internal = room as any;
     const bot = room.state.players.find((p) => p.isBot)!;
     internal.game.currentPlayerIndex = internal.game.players.findIndex((p: any) => p.playerId === bot.playerId);

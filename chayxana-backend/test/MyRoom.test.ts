@@ -5,7 +5,15 @@ import appConfig from "../src/app.config.js";
 import { MyRoomState } from "../src/rooms/schema/MyRoomState.js";
 import { Domino365RoomState } from "../src/rooms/schema/Domino365RoomState.js";
 import { Domino365Room } from "../src/rooms/Domino365Room.js";
-import { getTestServer } from "./testServer.js";
+import { getTestServer, readyUp } from "./testServer.js";
+
+async function startGame(room: { state: Domino365RoomState }, clients: any[]): Promise<void> {
+  readyUp(clients);
+  for (let i = 0; i < 200 && room.state.status === "waiting"; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  assert.strictEqual(room.state.status, "playing");
+}
 
 describe("Domino multiplayer tests", () => {
   let colyseus: ColyseusTestServer<typeof appConfig>;
@@ -305,6 +313,7 @@ describe("Domino multiplayer tests", () => {
       const client2 = await colyseus.connectTo(room);
       const client3 = await colyseus.connectTo(room);
       const client4 = await colyseus.connectTo(room);
+      await startGame(room, [client1, client2, client3, client4]);
 
       assert.strictEqual(room.state.status, "playing");
       const activePlayerId = room.state.currentPlayerId;
@@ -335,6 +344,7 @@ describe("Domino multiplayer tests", () => {
       for (let i = 0; i < 4; i++) {
         clients.push(await colyseus.connectTo(room));
       }
+      await startGame(room, clients);
 
       assert.strictEqual(room.state.status, "playing");
       const activePlayerId = room.state.currentPlayerId;
@@ -365,6 +375,7 @@ describe("Domino multiplayer tests", () => {
       for (let i = 0; i < 4; i++) {
         clients.push(await colyseus.connectTo(room));
       }
+      await startGame(room, clients);
 
       assert.strictEqual(room.state.status, "playing");
 
@@ -388,6 +399,7 @@ describe("Domino multiplayer tests", () => {
       for (let i = 0; i < 4; i++) {
         clients.push(await colyseus.connectTo(room));
       }
+      await startGame(room, clients);
 
       (r as any).abandonGame(clients[0].sessionId);
       assert.strictEqual(room.state.status, "abandoned");
@@ -409,6 +421,7 @@ describe("Domino multiplayer tests", () => {
       for (let i = 0; i < 4; i++) {
         clients.push(await colyseus.connectTo(room));
       }
+      await startGame(room, clients);
 
       // Set game to finished
       room.state.status = "finished";
@@ -430,6 +443,7 @@ describe("Domino multiplayer tests", () => {
       for (let i = 0; i < 4; i++) {
         clients.push(await colyseus.connectTo(room));
       }
+      await startGame(room, clients);
 
       (r as any).abandonGame(clients[0].sessionId);
 
@@ -449,6 +463,7 @@ describe("Domino multiplayer tests", () => {
       for (let i = 0; i < 4; i++) {
         clients.push(await colyseus.connectTo(room));
       }
+      await startGame(room, clients);
 
       // Simulate game reaching finished state in game model
       (r as any).game.status = "finished";

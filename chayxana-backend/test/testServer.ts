@@ -25,6 +25,11 @@ export const defaultMockVerifier: TokenVerifier = async (token, options) => {
   };
 };
 
+/** Presses "ready" for every human; the game starts once all four seats are ready. */
+export function readyUp(clients: Array<{ send(type: string): void }>): void {
+  for (const client of clients) client.send("ready");
+}
+
 export function resetMockAuth(): void {
   setTokenVerifier(defaultMockVerifier);
 }

@@ -151,8 +151,13 @@ export class Domino365Room extends Room<{
       }
     });
 
-    // Oyunçu növbəti raund üçün hazır olduğunu bildirir.
+    // Oyunçu gözləmə otağında oyuna, sonra isə növbəti raunda hazır olduğunu bildirir.
     this.onMessage("ready", (client: Client) => {
+      if (this.state.status === "waiting") {
+        this.markReadyInWaitingRoom(client);
+        return;
+      }
+
       if (!this.game || this.state.status === "abandoned") return;
 
       try {
@@ -329,7 +334,8 @@ export class Domino365Room extends Room<{
 
     this.broadcastWaitingRoomUpdated();
 
-    this.checkAndStartGameIfReady();
+    this.syncSeatLock();
+    this.startGame();
     if (this.roomName === DOMINO365_ROOM_TYPE) {
       this.scheduleBotFill();
     }
@@ -421,7 +427,7 @@ export class Domino365Room extends Room<{
 
     if (this.state.status === "waiting") {
       this.broadcastWaitingRoomUpdated();
-      this.checkAndStartGameIfReady();
+      this.startGame();
     }
   }
 
@@ -458,6 +464,7 @@ export class Domino365Room extends Room<{
       });
 
       this.broadcastWaitingRoomUpdated();
+      this.syncSeatLock();
       if (this.roomName === DOMINO365_ROOM_TYPE) {
         if (this.hasRealPlayers()) {
           this.clearBotEmptyGraceCleanupTimer();
@@ -488,6 +495,7 @@ export class Domino365Room extends Room<{
         teamId: roomPlayer.teamId,
         seatIndex: roomPlayer.seatIndex,
         connected: roomPlayer.connected,
+        ready: roomPlayer.ready,
       })),
       playerCount: this.state.players.length,
     };
@@ -497,27 +505,42 @@ export class Domino365Room extends Room<{
     this.broadcast("waiting_room_updated", this.getWaitingRoomPayload());
   }
 
-  private checkAndStartGameIfReady(): void {
-    if (
-      this.state.status === "waiting" &&
-      this.game === null &&
-      this.state.players.length === 4 &&
-      this.state.players.every((p) => p.connected)
-    ) {
-      this.startGame();
-    }
+  private markReadyInWaitingRoom(client: Client): void {
+    const player = this.state.players.find(
+      (item) => item.sessionId === client.sessionId
+    );
+    if (!player || player.ready) return;
+
+    player.ready = true;
+    this.broadcast("player_ready", {
+      playerId: client.sessionId,
+      readyCount: this.state.players.filter((item) => item.ready).length,
+      totalPlayers: 4,
+    });
+    this.broadcastWaitingRoomUpdated();
+    this.startGame();
   }
 
+  // Botlar yer tutur, amma maxClients-ə sayılmır: dolu gözləmə otağını özümüz
+  // kilidləyirik ki, matchmaking bura beşinci oyunçu göndərməsin.
+  private syncSeatLock(): void {
+    if (this.state.status !== "waiting") return;
+    const isFull = this.state.players.length >= 4;
+    if (isFull && !this.locked) void this.lock();
+    else if (!isFull && this.locked) void this.unlock();
+  }
+
+  // Şərtlər ödənməyibsə heç nə etmir, ona görə hər dəyişiklikdən sonra çağırıla bilər.
   private startGame(): void {
     // 1. Otaq statusu waiting olmalıdır
     // 2. Oyun artıq başladılıbsa (this.game !== null) təkrar başlaya bilməz
     // 3. Oyunçu sayı mütləq 4 olmalıdır
-    // 4. Bütün 4 oyunçu da qoşulu (connected === true) olmalıdır
+    // 4. Bütün 4 oyunçu da qoşulu və hazır olmalıdır (botlar həmişə hazırdır)
     if (
       this.state.status !== "waiting" ||
       this.game !== null ||
       this.state.players.length !== 4 ||
-      !this.state.players.every((p) => p.connected)
+      !this.state.players.every((p) => p.connected && p.ready)
     ) {
       return;
     }
@@ -535,6 +558,9 @@ export class Domino365Room extends Room<{
     }));
 
     this.game = createDomino365Game(playerSetup);
+
+    // Növbəti raund üçün hər oyunçu yenidən hazır olduğunu bildirməlidir.
+    for (const player of this.state.players) player.ready = player.isBot;
 
     this.syncPublicState();
     this.sendAllPrivateHands();
@@ -855,6 +881,8 @@ export class Domino365Room extends Room<{
       bot.handCount = 7;
       this.state.players.push(bot);
     }
+    this.broadcastWaitingRoomUpdated();
+    this.syncSeatLock();
     this.startGame();
   }
 
@@ -924,9 +952,10 @@ export class Domino365Room extends Room<{
       playerCount: this.state.players.length,
     });
     this.broadcastWaitingRoomUpdated();
+    this.syncSeatLock();
     void this.syncPublicListing();
 
-    this.checkAndStartGameIfReady();
+    this.startGame();
     if (this.state.status === "waiting") {
       this.scheduleBotFill();
     }

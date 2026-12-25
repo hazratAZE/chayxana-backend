@@ -8,7 +8,7 @@ import appConfig, {
 import { Domino365RoomState } from "../src/rooms/schema/Domino365RoomState.js";
 import { findFirstPlayableDomino365Move } from "../src/games/domino/domino365/Domino365Game.js";
 import { settleDomino365Round } from "../src/games/domino/domino365/Domino365RoundManager.js";
-import { getTestServer, resetMockAuth } from "./testServer.js";
+import { getTestServer, resetMockAuth, readyUp } from "./testServer.js";
 
 const waitFor = async (condition: () => boolean, timeoutMs = 3000) => {
   const started = Date.now();
@@ -38,6 +38,9 @@ describe("Domino 365 bot room", () => {
     const room = await colyseus.createRoom<Domino365RoomState>("domino365-bots", {});
     const first = await colyseus.connectTo(room, { name: "Human A" });
     const second = await colyseus.connectTo(room, { name: "Human B" });
+    await waitFor(() => room.state.players.length === 4);
+    assert.strictEqual(room.state.status, "waiting");
+    readyUp([first, second]);
     await waitFor(() => room.state.status === "playing");
     return { room, clients: [first, second] };
   }
@@ -125,6 +128,15 @@ describe("Domino 365 bot room", () => {
     assert.strictEqual(new Set(bots.map((b) => b.name)).size, bots.length);
     assert.ok(room.state.players[2].sessionId === "" && room.state.players[3].sessionId === "");
     for (const client of clients) await client.leave();
+  });
+
+  it("sends a third human to another room while a full bot room waits for ready", async () => {
+    const first = await colyseus.sdk.joinOrCreate("domino365-bots", { name: "Human A" });
+    const second = await colyseus.sdk.joinOrCreate("domino365-bots", { name: "Human B" });
+    assert.strictEqual(second.roomId, first.roomId);
+    const third = await colyseus.sdk.joinOrCreate("domino365-bots", { name: "Human C" });
+    assert.notStrictEqual(third.roomId, first.roomId);
+    for (const client of [first, second, third]) await client.leave();
   });
 
   it("bot can play a legal move through the game engine", async () => {

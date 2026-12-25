@@ -366,6 +366,14 @@ export function getDomino365OpenEndsTotal(
     const isUnusedSpinnerBranch =
       end.portId.startsWith("spinner-branch-") &&
       !activeSpinnerBranches.has(end.portId);
-    return total + (isUnusedSpinnerBranch ? 0 : end.value);
+    if (isUnusedSpinnerBranch) return total;
+
+    const candidate = board.doubleCandidates[end.sourceTileId];
+    const isExposedDoubleEnd =
+      !end.portId.startsWith("spinner-branch-") &&
+      candidate !== undefined &&
+      candidate.connectedSides === 1;
+
+    return total + (isExposedDoubleEnd ? end.value * 2 : end.value);
   }, 0);
 }

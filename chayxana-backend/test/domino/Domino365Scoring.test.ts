@@ -85,7 +85,66 @@ describe("Domino365Scoring", () => {
     assert.equal(result.points, 0);
   });
 
-  it("should award points when all open ends total 5", () => {
+  it("should count an exposed opening double as both halves (6-6 with 3 = 15)", () => {
+    let board = createDomino365Board();
+
+    board = placeDomino365Tile(
+      board,
+      { id: "6-6", left: 6, right: 6 }
+    );
+
+    const end = board.openEnds[0];
+
+    board = placeDomino365Tile(
+      board,
+      { id: "3-6", left: 3, right: 6 },
+      end.id
+    );
+
+    const result = calculateDomino365MoveScore(board);
+
+    assert.equal(result.openEndsTotal, 15);
+    assert.equal(result.points, 15);
+    assert.equal(result.reason, "multiple_of_five");
+  });
+
+  it("should count a double played on an open end as both halves (6-6 with 3 = 15)", () => {
+    let board = createDomino365Board();
+
+    board = placeDomino365Tile(
+      board,
+      { id: "3-6", left: 3, right: 6 }
+    );
+
+    const sixEnd = board.openEnds.find((e) => e.value === 6)!;
+
+    board = placeDomino365Tile(
+      board,
+      { id: "6-6", left: 6, right: 6 },
+      sixEnd.id
+    );
+
+    const result = calculateDomino365MoveScore(board);
+
+    assert.equal(result.openEndsTotal, 15);
+    assert.equal(result.points, 15);
+    assert.equal(result.reason, "multiple_of_five");
+
+    // Once the double is covered by another tile, it no longer counts as 12.
+    const doubleEnd = board.openEnds.find((e) => e.sourceTileId === "6-6")!;
+    board = placeDomino365Tile(
+      board,
+      { id: "2-6", left: 2, right: 6 },
+      doubleEnd.id
+    );
+
+    const afterCovered = calculateDomino365MoveScore(board);
+    assert.equal(afterCovered.openEndsTotal, 5);
+    assert.equal(afterCovered.points, 5);
+    assert.equal(afterCovered.reason, "multiple_of_five");
+  });
+
+  it("should award zero for 3-3 opening after 2-3 is attached (6 + 2 = 8)", () => {
     let board = createDomino365Board();
 
     board = placeDomino365Tile(
@@ -103,9 +162,9 @@ describe("Domino365Scoring", () => {
 
     const result = calculateDomino365MoveScore(board);
 
-    assert.equal(result.openEndsTotal, 5);
-    assert.equal(result.points, 5);
-    assert.equal(result.reason, "multiple_of_five");
+    assert.equal(result.openEndsTotal, 8);
+    assert.equal(result.points, 0);
+    assert.equal(result.reason, "no_score");
   });
 
   it("should award zero when open ends do not total a multiple of five", () => {

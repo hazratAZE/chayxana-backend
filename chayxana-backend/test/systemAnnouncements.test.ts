@@ -4,6 +4,34 @@ import express from "express";
 import type { Server } from "node:http";
 import { afterEach, describe, it } from "mocha";
 import { registerSystemAnnouncementRoutes } from "../src/routes/systemAnnouncements.js";
+import { selectSystemTokenTargets } from "../src/services/systemAnnouncements.js";
+
+describe("system announcement recipients", () => {
+  function device(id: string, data: Record<string, unknown>) {
+    return { ref: { id }, get: (field: string) => data[field] } as unknown as
+      Parameters<typeof selectSystemTokenTargets>[0][number];
+  }
+  const at = (millis: number) => ({ toMillis: () => millis });
+  const tokens = (documents: ReturnType<typeof device>[]) =>
+    selectSystemTokenTargets(documents).map((target) => target.token);
+
+  it("skips only devices that switched system notifications off", () => {
+    assert.deepEqual(tokens([
+      device("on", { fcm_token: "on", systemNotifications: true }),
+      device("off", { fcm_token: "off", systemNotifications: false }),
+      device("legacy", { fcm_token: "legacy" }),
+      device("invites-off", { fcm_token: "invites-off", friendInvites: false }),
+      device("empty", { fcm_token: "" }),
+    ]), ["on", "legacy", "invites-off"]);
+  });
+
+  it("uses the newest registration when a token is stored more than once", () => {
+    const older = device("older", { fcm_token: "t", systemNotifications: true, updatedAt: at(1) });
+    const newer = device("newer", { fcm_token: "t", systemNotifications: false, updatedAt: at(2) });
+    assert.deepEqual(tokens([older, newer]), []);
+    assert.deepEqual(tokens([newer, older]), []);
+  });
+});
 
 describe("system announcement API", () => {
   let server: Server | undefined;

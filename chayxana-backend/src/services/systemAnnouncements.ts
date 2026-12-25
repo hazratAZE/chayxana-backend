@@ -26,8 +26,38 @@ interface TokenTarget {
   refs: DocumentReference[];
 }
 
+type DeviceSnapshot = Pick<FirebaseFirestore.QueryDocumentSnapshot, "ref" | "get">;
+
+/**
+ * Groups device registrations by token, dropping devices that switched system
+ * notifications off. A missing preference (older app versions) means enabled.
+ * When a token has several registrations, the most recently updated one decides.
+ */
+export function selectSystemTokenTargets(documents: DeviceSnapshot[]): TokenTarget[] {
+  const byToken = new Map<string, { refs: DocumentReference[]; updatedAt: number; enabled: boolean }>();
+  for (const document of documents) {
+    const token = document.get("fcm_token");
+    if (typeof token !== "string" || token.length === 0) continue;
+    const updatedAt: number = document.get("updatedAt")?.toMillis?.() ?? 0;
+    const enabled = document.get("systemNotifications") !== false;
+    const entry = byToken.get(token);
+    if (!entry) {
+      byToken.set(token, { refs: [document.ref], updatedAt, enabled });
+      continue;
+    }
+    entry.refs.push(document.ref);
+    if (updatedAt > entry.updatedAt) {
+      entry.updatedAt = updatedAt;
+      entry.enabled = enabled;
+    }
+  }
+  return [...byToken]
+    .filter(([, entry]) => entry.enabled)
+    .map(([token, { refs }]) => ({ token, refs }));
+}
+
 async function loadTokenTargets(firestore: FirebaseFirestore.Firestore): Promise<TokenTarget[]> {
-  const byToken = new Map<string, DocumentReference[]>();
+  const documents: FirebaseFirestore.QueryDocumentSnapshot[] = [];
   let cursor: FirebaseFirestore.QueryDocumentSnapshot | undefined;
 
   while (true) {
@@ -36,18 +66,12 @@ async function loadTokenTargets(firestore: FirebaseFirestore.Firestore): Promise
       .limit(TOKEN_PAGE_SIZE);
     if (cursor) query = query.startAfter(cursor);
     const page = await query.get();
-    for (const document of page.docs) {
-      const token = document.get("fcm_token");
-      if (typeof token !== "string" || token.length === 0) continue;
-      const refs = byToken.get(token) ?? [];
-      refs.push(document.ref);
-      byToken.set(token, refs);
-    }
+    documents.push(...page.docs);
     if (page.size < TOKEN_PAGE_SIZE) break;
     cursor = page.docs[page.docs.length - 1];
   }
 
-  return [...byToken].map(([token, refs]) => ({ token, refs }));
+  return selectSystemTokenTargets(documents);
 }
 
 export async function publishSystemAnnouncement(input: {

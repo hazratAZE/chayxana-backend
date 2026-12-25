@@ -182,7 +182,7 @@ Gözləmə otağında oyuna, raund başa çatdıqdan sonra isə növbəti raunda
   ```
 - **Qaydalar:**
   - `state.status` `"waiting"` və ya `"round_ended"` olduqda qəbul edilir.
-  - Oyun yalnız 4 yer dolduqda və hamı qoşulu və hazır olduqda başlayır. Oyun başlayanda `ready` sıfırlanır.
+  - 4 yer dolduqda və hamı qoşulu və hazır olduqda 5 saniyəlik geri sayım başlayır, sonra oyun başlayır. Kimsə çıxsa və ya bağlantısı kəsilsə, geri sayım ləğv olunur. Oyun başlayanda `ready` sıfırlanır.
   - Oyun `finished` olubsa və ya raund hələ davam edirsə, xəta atır.
   - `domino365` otaqinda 4 real oyuncu, `domino365-bots` otaqinda ise yalniz 2 real oyuncu `ready` gondermelidir; botlar avtomatik hazir sayilir.
 
@@ -246,9 +246,11 @@ Yalnız `waiting` statusunda oyunçu otaqdan çıxarsa yayımlanır.
     { "sessionId": "id_1", "name": "Player 1", "teamId": "A", "seatIndex": 0, "ready": true },
     { "sessionId": "id_2", "name": "Player 2", "teamId": "B", "seatIndex": 1, "ready": false }
   ],
-  "playerCount": 2
+  "playerCount": 2,
+  "startsInMs": null
 }
 ```
+`startsInMs`: geri sayım gedirsə oyunun başlamasına qalan millisaniyə, əks halda `null`.
 
 #### `game_started` (`Domino365Room.ts:424-428`)
 4 oyunçunun hamısı hazır olduqda və ilk raund başladıqda yayımlanır.
@@ -377,7 +379,7 @@ Oyunçu oyunu tərk etdikdə və ya 30 saniyəlik reconnect vaxtı bitdikdə yay
 stateDiagram-v2
     [*] --> waiting: Otaq yaradılır
     waiting --> waiting: Oyunçular qoşulur (1-3 nəfər)
-    waiting --> playing: 4 oyunçunun hamısı qoşulu və hazır olduqda (startGame, lock)
+    waiting --> playing: 4 oyunçunun hamısı qoşulu və hazır olduqda (5 saniyəlik geri sayım, startGame, lock)
     
     playing --> playing: play_tile / pass_turn (turn timer 25s)
     

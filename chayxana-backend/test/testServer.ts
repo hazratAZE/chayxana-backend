@@ -2,6 +2,9 @@ import { ColyseusTestServer, boot } from "@colyseus/testing";
 import { createAppConfig } from "../src/app.config.js";
 import { setTokenVerifier, type TokenVerifier } from "../src/services/firebase.js";
 
+// Tests start games immediately unless they are about the countdown itself.
+process.env.DOMINO365_START_COUNTDOWN_MS = "0";
+
 let testServer: ColyseusTestServer<any> | null = null;
 let mockCounter = 0;
 

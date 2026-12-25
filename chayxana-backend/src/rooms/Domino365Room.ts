@@ -38,12 +38,20 @@ function getBotMoveDelayMs(): number {
   return Number.isFinite(parsed) ? Math.max(0, Math.min(parsed, 24_000)) : 800;
 }
 
+/** Hamı hazır olduqdan sonra oyunun başlamasına qədər gözləmə. */
+function getStartCountdownMs(): number {
+  const parsed = Number(process.env.DOMINO365_START_COUNTDOWN_MS ?? 5000);
+  return Number.isFinite(parsed) ? Math.max(0, Math.min(parsed, 30_000)) : 5000;
+}
+
 export class Domino365Room extends Room<{
   state: Domino365RoomState;
   metadata: Domino365ListingMetadata;
 }> {
   private game: Domino365GameState | null = null;
   private turnTimer: Delayed | null = null;
+  private startCountdownTimer: Delayed | null = null;
+  private startCountdownEndsAt = 0;
   private readonly turnTimeoutMs = 25000;
   private stake = 0;
   private listingUpdate: Promise<void> = Promise.resolve();
@@ -335,7 +343,7 @@ export class Domino365Room extends Room<{
     this.broadcastWaitingRoomUpdated();
 
     this.syncSeatLock();
-    this.startGame();
+    this.updateStartCountdown();
     if (this.roomName === DOMINO365_ROOM_TYPE) {
       this.scheduleBotFill();
     }
@@ -373,6 +381,7 @@ export class Domino365Room extends Room<{
 
     if (this.state.status === "waiting") {
       this.broadcastWaitingRoomUpdated();
+      this.updateStartCountdown();
     }
 
     try {
@@ -427,7 +436,7 @@ export class Domino365Room extends Room<{
 
     if (this.state.status === "waiting") {
       this.broadcastWaitingRoomUpdated();
-      this.startGame();
+      this.updateStartCountdown();
     }
   }
 
@@ -465,6 +474,7 @@ export class Domino365Room extends Room<{
 
       this.broadcastWaitingRoomUpdated();
       this.syncSeatLock();
+      this.updateStartCountdown();
       if (this.roomName === DOMINO365_ROOM_TYPE) {
         if (this.hasRealPlayers()) {
           this.clearBotEmptyGraceCleanupTimer();
@@ -498,6 +508,10 @@ export class Domino365Room extends Room<{
         ready: roomPlayer.ready,
       })),
       playerCount: this.state.players.length,
+      // Geri sayım getmirsə null. Saat fərqinə görə vaxt yox, qalan müddət göndərilir.
+      startsInMs: this.startCountdownTimer
+        ? Math.max(0, this.startCountdownEndsAt - Date.now())
+        : null,
     };
   }
 
@@ -518,7 +532,7 @@ export class Domino365Room extends Room<{
       totalPlayers: 4,
     });
     this.broadcastWaitingRoomUpdated();
-    this.startGame();
+    this.updateStartCountdown();
   }
 
   // Botlar yer tutur, amma maxClients-ə sayılmır: dolu gözləmə otağını özümüz
@@ -530,20 +544,49 @@ export class Domino365Room extends Room<{
     else if (!isFull && this.locked) void this.unlock();
   }
 
-  // Şərtlər ödənməyibsə heç nə etmir, ona görə hər dəyişiklikdən sonra çağırıla bilər.
-  private startGame(): void {
+  private canStartGame(): boolean {
     // 1. Otaq statusu waiting olmalıdır
     // 2. Oyun artıq başladılıbsa (this.game !== null) təkrar başlaya bilməz
     // 3. Oyunçu sayı mütləq 4 olmalıdır
     // 4. Bütün 4 oyunçu da qoşulu və hazır olmalıdır (botlar həmişə hazırdır)
-    if (
-      this.state.status !== "waiting" ||
-      this.game !== null ||
-      this.state.players.length !== 4 ||
-      !this.state.players.every((p) => p.connected && p.ready)
-    ) {
+    return this.state.status === "waiting" &&
+      this.game === null &&
+      this.state.players.length === 4 &&
+      this.state.players.every((p) => p.connected && p.ready);
+  }
+
+  // Oyunçularda hər dəyişiklikdən sonra çağırılır: hamı hazırdırsa geri sayımı
+  // başladır, kimsə çıxıbsa və ya bağlantısı kəsilibsə onu ləğv edir.
+  private updateStartCountdown(): void {
+    if (!this.canStartGame()) {
+      if (!this.startCountdownTimer) return;
+      this.clearStartCountdown();
+      this.broadcastWaitingRoomUpdated();
       return;
     }
+    if (this.startCountdownTimer) return;
+
+    const durationMs = getStartCountdownMs();
+    if (durationMs === 0) {
+      this.startGame();
+      return;
+    }
+    this.startCountdownEndsAt = Date.now() + durationMs;
+    this.startCountdownTimer = this.clock.setTimeout(() => {
+      this.startCountdownTimer = null;
+      this.startGame();
+    }, durationMs);
+    this.broadcastWaitingRoomUpdated();
+  }
+
+  private clearStartCountdown(): void {
+    this.startCountdownTimer?.clear();
+    this.startCountdownTimer = null;
+  }
+
+  private startGame(): void {
+    if (!this.canStartGame()) return;
+    this.clearStartCountdown();
 
     // Oyun başladıqdan sonra yeni oyunçu qəbul etmə.
     this.clearBotFillTimer();
@@ -883,7 +926,7 @@ export class Domino365Room extends Room<{
     }
     this.broadcastWaitingRoomUpdated();
     this.syncSeatLock();
-    this.startGame();
+    this.updateStartCountdown();
   }
 
   private generateBotDisplayName(): string {
@@ -955,7 +998,7 @@ export class Domino365Room extends Room<{
     this.syncSeatLock();
     void this.syncPublicListing();
 
-    this.startGame();
+    this.updateStartCountdown();
     if (this.state.status === "waiting") {
       this.scheduleBotFill();
     }
@@ -1216,6 +1259,7 @@ export class Domino365Room extends Room<{
 
   onDispose(): void {
     this.isDisposed = true;
+    this.clearStartCountdown();
     this.clearBotEmptyGraceCleanupTimer();
     this.clearBotFillTimer();
     this.stopTurnTimer();

@@ -4,16 +4,16 @@ import express from "express";
 import type { Server } from "node:http";
 import { afterEach, describe, it } from "mocha";
 import { registerSystemAnnouncementRoutes } from "../src/routes/systemAnnouncements.js";
-import { selectSystemTokenTargets } from "../src/services/systemAnnouncements.js";
+import { selectTokenTargets } from "../src/services/pushDelivery.js";
 
 describe("system announcement recipients", () => {
   function device(id: string, data: Record<string, unknown>) {
     return { ref: { id }, get: (field: string) => data[field] } as unknown as
-      Parameters<typeof selectSystemTokenTargets>[0][number];
+      Parameters<typeof selectTokenTargets>[0][number];
   }
   const at = (millis: number) => ({ toMillis: () => millis });
   const tokens = (documents: ReturnType<typeof device>[]) =>
-    selectSystemTokenTargets(documents).map((target) => target.token);
+    selectTokenTargets(documents, "systemNotifications").map((target) => target.token);
 
   it("skips only devices that switched system notifications off", () => {
     assert.deepEqual(tokens([

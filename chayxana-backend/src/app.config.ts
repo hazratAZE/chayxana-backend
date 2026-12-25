@@ -21,6 +21,7 @@ import { registerRewardedAdRoutes } from "./routes/rewardedAds.js";
 import { registerAppContentRoutes } from "./routes/appContent.js";
 import { registerSystemAnnouncementRoutes } from "./routes/systemAnnouncements.js";
 import { registerLeaderboardRoutes } from "./routes/leaderboard.js";
+import { registerFriendRequestRoutes } from "./routes/friendRequests.js";
 
 export function isDomino365BotsDisabled(
   env: NodeJS.ProcessEnv = process.env
@@ -84,6 +85,7 @@ export function createAppConfig(enableBotRoom = !isDomino365BotsDisabled()) {
       registerAppContentRoutes(app);
       registerSystemAnnouncementRoutes(app);
       registerLeaderboardRoutes(app);
+      registerFriendRequestRoutes(app);
       if (enableDevTools) {
         app.get("/hi", (_req, res) => {
           res.send("It's time to kick ass and chew bubblegum!");

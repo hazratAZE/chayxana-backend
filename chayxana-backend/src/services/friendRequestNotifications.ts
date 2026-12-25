@@ -1,11 +1,10 @@
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
 import { getMessaging } from "firebase-admin/messaging";
 import { getFirebaseApp } from "./firebase.js";
-import { selectTokenTargets, sendPush, type PushMessaging } from "./pushDelivery.js";
+import { loadDisplayName, loadUserTokenTargets, sendPush, type PushMessaging } from "./pushDelivery.js";
 
 /** Stops a withdraw-and-resend loop from flooding the recipient with pushes. */
 const RESEND_COOLDOWN_MS = 60 * 60 * 1000;
-const MAX_NAME_LENGTH = 50;
 
 export class FriendRequestNotFoundError extends Error {
   constructor() {
@@ -57,19 +56,14 @@ export async function notifyFriendRequest(
   if (!claimed) return;
 
   try {
-    const [devices, profile] = await Promise.all([
-      firestore.collection("userPushTokens").doc(recipientUid).collection("fcmDevices").get(),
-      firestore.collection("userDirectory").doc(requesterUid).get(),
+    const [targets, name] = await Promise.all([
+      loadUserTokenTargets(firestore, recipientUid, "friendInvites"),
+      loadDisplayName(firestore, requesterUid),
     ]);
-    const targets = selectTokenTargets(devices.docs, "friendInvites");
-    const rawName = profile.get("displayName");
-    const name = typeof rawName === "string"
-      ? [...rawName.trim()].slice(0, MAX_NAME_LENGTH).join("")
-      : "";
     await sendPush(firestore, messaging, targets, {
       notification: {
         title: "Yeni dostluq sorğusu",
-        body: `${name || "Oyunçu"} sizə dostluq sorğusu göndərdi.`,
+        body: `${name} sizə dostluq sorğusu göndərdi.`,
       },
       data: { type: "friend_request", requesterUid },
     });

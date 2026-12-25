@@ -307,4 +307,81 @@ describe("Domino 365 Safe Game Start & Reconnect Tests", () => {
       for (const client of [clients[0], back, clients[2], clients[3]]) await client.leave();
     });
   });
+
+  describe("ready deadline", () => {
+    let previous: string | undefined;
+    beforeEach(() => {
+      previous = process.env.DOMINO365_READY_TIMEOUT_MS;
+      process.env.DOMINO365_READY_TIMEOUT_MS = "400";
+    });
+    afterEach(() => {
+      if (previous === undefined) delete process.env.DOMINO365_READY_TIMEOUT_MS;
+      else process.env.DOMINO365_READY_TIMEOUT_MS = previous;
+    });
+
+    async function roomWith(count: number) {
+      const room = await colyseus.createRoom<Domino365RoomState>("domino365", {});
+      const clients: any[] = [];
+      const updates: any[] = [];
+      for (let i = 0; i < count; i++) {
+        const client: any = await colyseus.connectTo(room, { name: `P${i + 1}` });
+        client.removed = 0;
+        client.closeCodes = [];
+        client.onMessage("removed_not_ready", () => client.removed++);
+        client.onLeave((code: number) => client.closeCodes.push(code));
+        clients.push(client);
+      }
+      clients[0].onMessage("waiting_room_updated", (data: any) => updates.push(data));
+      return { room, clients, last: () => updates[updates.length - 1] };
+    }
+
+    it("is 30 seconds by default and announced once the room is full", async () => {
+      delete process.env.DOMINO365_READY_TIMEOUT_MS;
+      const { room, clients, last } = await roomWith(4);
+      clients[0].send("get_waiting_room");
+      await waitFor(() => last()?.playerCount === 4);
+      assert.ok(last().readyDeadlineInMs > 29_000 && last().readyDeadlineInMs <= 30_000);
+      for (const client of clients) await client.leave();
+    });
+
+    it("does not run while seats are empty", async () => {
+      const { room, clients } = await roomWith(3);
+      await new Promise((r) => setTimeout(r, 700));
+      assert.strictEqual(room.state.players.length, 3);
+      for (const client of clients) await client.leave();
+    });
+
+    it("removes only the players who are not ready and tells them why", async () => {
+      const { room, clients, last } = await roomWith(4);
+      readyUp(clients.slice(0, 2));
+      await waitFor(() => room.state.players.length === 2);
+      await waitFor(() => clients[2].closeCodes.length === 1 && clients[3].closeCodes.length === 1);
+      assert.deepStrictEqual(clients.map((client) => client.removed), [0, 0, 1, 1]);
+      assert.strictEqual(clients[2].closeCodes[0], 4000, "consented, so the app does not reconnect");
+      assert.deepStrictEqual(
+        room.state.players.map((p) => p.sessionId),
+        clients.slice(0, 2).map((client) => client.sessionId)
+      );
+      await waitFor(() => last().playerCount === 2 && last().readyDeadlineInMs === null);
+
+      // The freed seats can be taken and the game still starts.
+      const replacements = [
+        await colyseus.connectTo(room, { name: "N1" }),
+        await colyseus.connectTo(room, { name: "N2" }),
+      ];
+      readyUp(replacements);
+      await waitFor(() => room.state.status === "playing");
+      for (const client of [...clients.slice(0, 2), ...replacements]) await client.leave();
+    });
+
+    it("never removes anyone once the game has started", async () => {
+      const { room, clients } = await roomWith(4);
+      readyUp(clients);
+      await waitFor(() => room.state.status === "playing");
+      await new Promise((r) => setTimeout(r, 700));
+      assert.strictEqual(room.state.status, "playing");
+      assert.strictEqual(room.clients.length, 4);
+      for (const client of clients) await client.leave();
+    });
+  });
 });

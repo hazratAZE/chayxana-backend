@@ -38,10 +38,10 @@ function getBotMoveDelayMs(): number {
   return Number.isFinite(parsed) ? Math.max(0, Math.min(parsed, 24_000)) : 800;
 }
 
-/** Hamı hazır olduqdan sonra oyunun başlamasına qədər gözləmə. */
-function getStartCountdownMs(): number {
-  const parsed = Number(process.env.DOMINO365_START_COUNTDOWN_MS ?? 5000);
-  return Number.isFinite(parsed) ? Math.max(0, Math.min(parsed, 30_000)) : 5000;
+/** Mühit dəyişənindən müddət; yoxdursa və ya səhvdirsə defaultMs. */
+function getDurationMs(value: string | undefined, defaultMs: number): number {
+  const parsed = Number(value ?? defaultMs);
+  return Number.isFinite(parsed) ? Math.max(0, Math.min(parsed, 120_000)) : defaultMs;
 }
 
 export class Domino365Room extends Room<{
@@ -52,6 +52,8 @@ export class Domino365Room extends Room<{
   private turnTimer: Delayed | null = null;
   private startCountdownTimer: Delayed | null = null;
   private startCountdownEndsAt = 0;
+  private readyDeadlineTimer: Delayed | null = null;
+  private readyDeadlineEndsAt = 0;
   private readonly turnTimeoutMs = 25000;
   private stake = 0;
   private listingUpdate: Promise<void> = Promise.resolve();
@@ -343,7 +345,7 @@ export class Domino365Room extends Room<{
     this.broadcastWaitingRoomUpdated();
 
     this.syncSeatLock();
-    this.updateStartCountdown();
+    this.updateWaitingTimers();
     if (this.roomName === DOMINO365_ROOM_TYPE) {
       this.scheduleBotFill();
     }
@@ -381,7 +383,7 @@ export class Domino365Room extends Room<{
 
     if (this.state.status === "waiting") {
       this.broadcastWaitingRoomUpdated();
-      this.updateStartCountdown();
+      this.updateWaitingTimers();
     }
 
     try {
@@ -436,7 +438,7 @@ export class Domino365Room extends Room<{
 
     if (this.state.status === "waiting") {
       this.broadcastWaitingRoomUpdated();
-      this.updateStartCountdown();
+      this.updateWaitingTimers();
     }
   }
 
@@ -474,7 +476,7 @@ export class Domino365Room extends Room<{
 
       this.broadcastWaitingRoomUpdated();
       this.syncSeatLock();
-      this.updateStartCountdown();
+      this.updateWaitingTimers();
       if (this.roomName === DOMINO365_ROOM_TYPE) {
         if (this.hasRealPlayers()) {
           this.clearBotEmptyGraceCleanupTimer();
@@ -512,6 +514,9 @@ export class Domino365Room extends Room<{
       startsInMs: this.startCountdownTimer
         ? Math.max(0, this.startCountdownEndsAt - Date.now())
         : null,
+      readyDeadlineInMs: this.readyDeadlineTimer
+        ? Math.max(0, this.readyDeadlineEndsAt - Date.now())
+        : null,
     };
   }
 
@@ -532,7 +537,7 @@ export class Domino365Room extends Room<{
       totalPlayers: 4,
     });
     this.broadcastWaitingRoomUpdated();
-    this.updateStartCountdown();
+    this.updateWaitingTimers();
   }
 
   // Botlar yer tutur, amma maxClients-ə sayılmır: dolu gözləmə otağını özümüz
@@ -555,28 +560,69 @@ export class Domino365Room extends Room<{
       this.state.players.every((p) => p.connected && p.ready);
   }
 
-  // Oyunçularda hər dəyişiklikdən sonra çağırılır: hamı hazırdırsa geri sayımı
-  // başladır, kimsə çıxıbsa və ya bağlantısı kəsilibsə onu ləğv edir.
-  private updateStartCountdown(): void {
-    if (!this.canStartGame()) {
-      if (!this.startCountdownTimer) return;
-      this.clearStartCountdown();
+  // Gözləmə otağında oyunçularla bağlı hər dəyişiklikdən sonra çağırılır.
+  private updateWaitingTimers(): void {
+    const deadlineChanged = this.updateReadyDeadline();
+    const countdownChanged = this.updateStartCountdown();
+    if ((deadlineChanged || countdownChanged) && this.state.status === "waiting") {
       this.broadcastWaitingRoomUpdated();
-      return;
     }
-    if (this.startCountdownTimer) return;
+  }
 
-    const durationMs = getStartCountdownMs();
+  private playersHoldingUpStart(): Domino365RoomPlayer[] {
+    if (this.state.status !== "waiting" || this.state.players.length < 4) return [];
+    return this.state.players.filter((p) => !p.isBot && p.connected && !p.ready);
+  }
+
+  // Otaq dolduqdan sonra hazır olmayanlar digərlərini sonsuz gözlətməsin.
+  // Bağlantısı kəsilənlər üçün ayrıca 30 saniyəlik reconnect müddəti var.
+  private updateReadyDeadline(): boolean {
+    if (this.playersHoldingUpStart().length === 0) {
+      if (!this.readyDeadlineTimer) return false;
+      this.clearReadyDeadline();
+      return true;
+    }
+    if (this.readyDeadlineTimer) return false;
+
+    const durationMs = getDurationMs(process.env.DOMINO365_READY_TIMEOUT_MS, 30_000);
+    this.readyDeadlineEndsAt = Date.now() + durationMs;
+    this.readyDeadlineTimer = this.clock.setTimeout(() => {
+      this.readyDeadlineTimer = null;
+      for (const player of this.playersHoldingUpStart()) {
+        this.clients.getById(player.sessionId)?.send("removed_not_ready", {});
+        // CONSENTED kodu ilə bağlanır: klient yenidən qoşulmağa çalışmır.
+        this.kickClient(player.sessionId);
+      }
+    }, durationMs);
+    return true;
+  }
+
+  private clearReadyDeadline(): void {
+    this.readyDeadlineTimer?.clear();
+    this.readyDeadlineTimer = null;
+  }
+
+  // Hamı hazırdırsa geri sayımı başladır, kimsə çıxıbsa və ya bağlantısı
+  // kəsilibsə onu ləğv edir.
+  private updateStartCountdown(): boolean {
+    if (!this.canStartGame()) {
+      if (!this.startCountdownTimer) return false;
+      this.clearStartCountdown();
+      return true;
+    }
+    if (this.startCountdownTimer) return false;
+
+    const durationMs = getDurationMs(process.env.DOMINO365_START_COUNTDOWN_MS, 5000);
     if (durationMs === 0) {
       this.startGame();
-      return;
+      return false;
     }
     this.startCountdownEndsAt = Date.now() + durationMs;
     this.startCountdownTimer = this.clock.setTimeout(() => {
       this.startCountdownTimer = null;
       this.startGame();
     }, durationMs);
-    this.broadcastWaitingRoomUpdated();
+    return true;
   }
 
   private clearStartCountdown(): void {
@@ -926,7 +972,7 @@ export class Domino365Room extends Room<{
     }
     this.broadcastWaitingRoomUpdated();
     this.syncSeatLock();
-    this.updateStartCountdown();
+    this.updateWaitingTimers();
   }
 
   private generateBotDisplayName(): string {
@@ -998,7 +1044,7 @@ export class Domino365Room extends Room<{
     this.syncSeatLock();
     void this.syncPublicListing();
 
-    this.updateStartCountdown();
+    this.updateWaitingTimers();
     if (this.state.status === "waiting") {
       this.scheduleBotFill();
     }
@@ -1260,6 +1306,7 @@ export class Domino365Room extends Room<{
   onDispose(): void {
     this.isDisposed = true;
     this.clearStartCountdown();
+    this.clearReadyDeadline();
     this.clearBotEmptyGraceCleanupTimer();
     this.clearBotFillTimer();
     this.stopTurnTimer();

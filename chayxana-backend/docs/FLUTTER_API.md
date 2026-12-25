@@ -182,7 +182,8 @@ Gözləmə otağında oyuna, raund başa çatdıqdan sonra isə növbəti raunda
   ```
 - **Qaydalar:**
   - `state.status` `"waiting"` və ya `"round_ended"` olduqda qəbul edilir.
-  - 4 yer dolduqda və hamı qoşulu və hazır olduqda 5 saniyəlik geri sayım başlayır, sonra oyun başlayır. Kimsə çıxsa və ya bağlantısı kəsilsə, geri sayım ləğv olunur. Oyun başlayanda `ready` sıfırlanır.
+  - 4 yer dolduqda və hamı qoşulu və hazır olduqda 5 saniyəlik geri sayım başlayır, sonra oyun başlayır. Kimsə çıxsa və ya bağlantısı kəsilsə, geri sayım ləğv olunur.
+  - Otaq dolduqdan sonra 30 saniyə ərzində hazır olmayan oyunçu `removed_not_ready` mesajı alır və otaqdan çıxarılır (bağlanma kodu 4000). Oyun başlayanda `ready` sıfırlanır.
   - Oyun `finished` olubsa və ya raund hələ davam edirsə, xəta atır.
   - `domino365` otaqinda 4 real oyuncu, `domino365-bots` otaqinda ise yalniz 2 real oyuncu `ready` gondermelidir; botlar avtomatik hazir sayilir.
 
@@ -247,10 +248,12 @@ Yalnız `waiting` statusunda oyunçu otaqdan çıxarsa yayımlanır.
     { "sessionId": "id_2", "name": "Player 2", "teamId": "B", "seatIndex": 1, "ready": false }
   ],
   "playerCount": 2,
-  "startsInMs": null
+  "startsInMs": null,
+  "readyDeadlineInMs": 24000
 }
 ```
 `startsInMs`: geri sayım gedirsə oyunun başlamasına qalan millisaniyə, əks halda `null`.
+`readyDeadlineInMs`: otaq doludursa, hazır olmayanların çıxarılmasına qalan millisaniyə, əks halda `null`.
 
 #### `game_started` (`Domino365Room.ts:424-428`)
 4 oyunçunun hamısı hazır olduqda və ilk raund başladıqda yayımlanır.

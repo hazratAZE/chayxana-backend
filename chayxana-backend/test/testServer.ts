@@ -32,6 +32,8 @@ export function resetMockLedger(): void {
 
 // Tests start games immediately unless they are about the countdown itself.
 process.env.DOMINO365_START_COUNTDOWN_MS = "0";
+// Likewise, passes take no time unless a test is about showing them.
+process.env.DOMINO365_PASS_SHOWN_MS = "0";
 
 let testServer: ColyseusTestServer<any> | null = null;
 let mockCounter = 0;

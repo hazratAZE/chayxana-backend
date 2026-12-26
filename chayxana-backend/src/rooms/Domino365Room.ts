@@ -56,6 +56,8 @@ export class Domino365Room extends Room<{
 }> {
   private game: Domino365GameState | null = null;
   private turnTimer: Delayed | null = null;
+  // Daşı olmayan oyunçunun pası hamıya göstərilərkən növbə onda qalır.
+  private passTimer: Delayed | null = null;
   private startCountdownTimer: Delayed | null = null;
   private startCountdownEndsAt = 0;
   private readyDeadlineTimer: Delayed | null = null;
@@ -698,7 +700,7 @@ export class Domino365Room extends Room<{
 
     if (this.game.status === "round_ended") {
       this.startNextRoundIfReady();
-    } else if (this.state.currentPlayerId === player.playerId) {
+    } else if (this.state.currentPlayerId === player.playerId && !this.passTimer) {
       this.startTurnTimer();
     }
   }
@@ -1324,11 +1326,7 @@ export class Domino365Room extends Room<{
       );
       if (!hasPlayableMove) {
         this.state.turnExpiresAt = 0;
-        try {
-          this.executePass(currentPlayer.playerId, true);
-        } catch (error) {
-          console.error("Immediate pass failed:", error);
-        }
+        this.showPass(currentPlayer.playerId, epoch);
         return;
       }
     }
@@ -1343,6 +1341,42 @@ export class Domino365Room extends Room<{
     this.onTurnTimerScheduled(
       this.game.players[this.game.currentPlayerIndex].playerId,
       epoch
+    );
+  }
+
+  /** Pası elan edir; növbə yalnız pas göstərildikdən sonra keçir. */
+  private showPass(playerId: string, epoch: number): void {
+    const pass = () => {
+      this.passTimer = null;
+      if (!this.isTurnCurrent(playerId, epoch)) return;
+      try {
+        this.executePass(playerId, true);
+      } catch (error) {
+        console.error("Automatic pass failed:", error);
+      }
+    };
+
+    const shownMs = getDurationMs(process.env.DOMINO365_PASS_SHOWN_MS, 2_000);
+    if (shownMs === 0) {
+      pass();
+      return;
+    }
+    this.broadcast("pass_started", { playerId });
+    // Oyun bağlanıbsa hamı ardıcıl pas deyir: orada hərəsi yarısı qədər çəkir.
+    this.passTimer = this.clock.setTimeout(
+      pass,
+      this.canAnybodyPlay() ? shownMs : shownMs / 2
+    );
+  }
+
+  private canAnybodyPlay(): boolean {
+    const game = this.game;
+    return game !== null && game.players.some((player) =>
+      findFirstPlayableDomino365Move(
+        game.board,
+        player.hand,
+        game.roundNumber === 1 && game.board.tiles.length === 0
+      )
     );
   }
 
@@ -1397,6 +1431,8 @@ export class Domino365Room extends Room<{
   private stopTurnTimer(): void {
     this.turnEpoch++;
     this.onTurnTimerStopped();
+    this.passTimer?.clear();
+    this.passTimer = null;
     if (this.turnTimer) {
       this.turnTimer.clear();
       this.turnTimer = null;

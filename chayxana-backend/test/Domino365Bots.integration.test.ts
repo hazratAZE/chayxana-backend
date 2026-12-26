@@ -229,6 +229,81 @@ describe("Domino 365 bot room", () => {
     for (const client of clients) await client.leave();
   });
 
+  describe("shown pass", () => {
+    beforeEach(() => { process.env.DOMINO365_PASS_SHOWN_MS = "300"; });
+    afterEach(() => { process.env.DOMINO365_PASS_SHOWN_MS = "0"; });
+
+    /** Seat 0 has nothing to play on a 6-6; `others` tells whether the rest has. */
+    async function stuckTurn(others: boolean) {
+      const { room, clients } = await createBotGame();
+      const internal = room as any;
+      internal.stopTurnTimer();
+      const events: string[] = [];
+      clients[1].onMessage("pass_started", (e: any) => events.push(`start ${e.playerId}`));
+      clients[1].onMessage("turn_passed", (e: any) => events.push(`passed ${e.playerId}`));
+      const game = internal.game;
+      game.roundNumber = 2;
+      game.board = {
+        tiles: [{ tile: { id: "6-6", left: 6, right: 6 } }],
+        openEnds: [
+          { id: "left", value: 6, sourceTileId: "6-6", countsForSpinnerActivation: true },
+          { id: "right", value: 6, sourceTileId: "6-6", countsForSpinnerActivation: true },
+        ],
+        spinner: null,
+        doubleCandidate: null,
+      };
+      game.players.forEach((player: any, seat: number) => {
+        player.hand = others && seat > 0
+          ? [{ id: `${seat}-6`, left: seat, right: 6 }, { id: "0-1", left: 0, right: 1 }]
+          : [{ id: `0-${seat}`, left: 0, right: seat }];
+      });
+      game.currentPlayerIndex = 0;
+      internal.syncPublicState();
+      internal.startTurnTimer();
+      return { room, clients, internal, events, ids: game.players.map((p: any) => p.playerId) };
+    }
+
+    it("keeps the turn until the pass has been shown", async () => {
+      const { room, clients, events, ids } = await stuckTurn(true);
+      await waitFor(() => events.length === 1);
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      assert.deepStrictEqual(events, [`start ${ids[0]}`]);
+      assert.strictEqual(room.state.currentPlayerId, ids[0]);
+      assert.strictEqual(room.state.turnExpiresAt, 0);
+
+      await waitFor(() => events.length === 2);
+      assert.deepStrictEqual(events, [`start ${ids[0]}`, `passed ${ids[0]}`]);
+      assert.strictEqual(room.state.currentPlayerId, ids[1]);
+      assert.ok(room.state.turnExpiresAt > Date.now());
+      for (const client of clients) await client.leave();
+    });
+
+    it("goes on once when the passing player disconnects or is replaced by a bot", async () => {
+      for (const consented of [false, true]) {
+        const { room, clients, events, ids } = await stuckTurn(true);
+        await waitFor(() => events.length === 1);
+        await clients[0].leave(consented);
+        await waitFor(() => events.length === 2);
+        assert.deepStrictEqual(events, [`start ${ids[0]}`, `passed ${ids[0]}`]);
+        assert.strictEqual(room.state.currentPlayerId, ids[1]);
+        await clients[1].leave();
+      }
+    });
+
+    it("lets everybody pass in turn when the game is blocked", async () => {
+      const { room, clients, internal, events, ids } = await stuckTurn(false);
+      await waitFor(() => room.state.status !== "playing");
+      assert.ok(internal.game.roundResult);
+      assert.strictEqual(internal.passTimer, null);
+      await waitFor(() => events.length === 2 * ids.length);
+      assert.deepStrictEqual(
+        events,
+        ids.flatMap((id: string) => [`start ${id}`, `passed ${id}`])
+      );
+      for (const client of clients) await client.leave();
+    });
+  });
+
   describe("round break", () => {
     let previous: string | undefined;
     beforeEach(() => { previous = process.env.DOMINO365_ROUND_BREAK_MS; });

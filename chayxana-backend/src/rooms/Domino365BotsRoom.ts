@@ -1,11 +1,7 @@
 import { Delayed, type Client } from "colyseus";
 import { chooseDomino365BotMove } from "../games/domino/domino365/Domino365BotStrategy.js";
 import { Domino365Room } from "./Domino365Room.js";
-
-function getBotMoveDelayMs(): number {
-  const parsed = Number(process.env.DOMINO365_BOT_MOVE_DELAY_MS ?? 800);
-  return Number.isFinite(parsed) ? Math.max(0, Math.min(parsed, 24_000)) : 800;
-}
+import { getBotMoveDelayMs } from "./botMoveDelay.js";
 
 export class Domino365BotsRoom extends Domino365Room {
   private botTimer: Delayed | null = null;

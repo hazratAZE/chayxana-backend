@@ -34,16 +34,12 @@ import {
   type Domino365ListingMetadata,
   type InviteSeatResult,
 } from "./Domino365RoomListing.js";
+import { getBotMoveDelayMs } from "./botMoveDelay.js";
 
 function maskUid(uid: string | undefined): string {
   if (!uid) return "unknown";
   if (uid.length <= 8) return uid.slice(0, 2) + "***" + uid.slice(-2);
   return uid.slice(0, 4) + "..." + uid.slice(-4);
-}
-
-function getBotMoveDelayMs(): number {
-  const parsed = Number(process.env.DOMINO365_BOT_MOVE_DELAY_MS ?? 800);
-  return Number.isFinite(parsed) ? Math.max(0, Math.min(parsed, 24_000)) : 800;
 }
 
 /** Mühit dəyişənindən müddət; yoxdursa və ya səhvdirsə defaultMs. */

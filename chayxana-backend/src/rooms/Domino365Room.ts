@@ -1173,7 +1173,7 @@ export class Domino365Room extends Room<{
       } catch (error) {
         console.error("Domino365 bot action failed:", error);
       }
-    }, getBotMoveDelayMs());
+    }, getBotMoveDelayMs(this.game?.board.tiles.length === 0));
   }
   protected onTurnTimerStopped(): void {
     this.clearBotTurnTimer();

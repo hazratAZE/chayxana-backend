@@ -34,7 +34,7 @@ export class Domino365BotsRoom extends Domino365Room {
         // The turn timer remains the fallback if a bot action is rejected.
         console.error("Domino365 bot action failed:", error);
       }
-    }, getBotMoveDelayMs());
+    }, getBotMoveDelayMs(this.gameState?.board.tiles.length === 0));
   }
 
   protected override onTurnTimerStopped(): void {

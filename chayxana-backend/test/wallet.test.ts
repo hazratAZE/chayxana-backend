@@ -21,8 +21,15 @@ describe("wallet initialization", () => {
     }
   });
 
-  it("creates a zero wallet once and preserves existing balances", async () => {
-    const reference = {};
+  it("grants the 250 coin welcome bonus once and preserves existing balances", async () => {
+    const bonusReference = {};
+    let bonus: Record<string, unknown> | undefined;
+    const reference = {
+      collection: (name: string) => {
+        assert.equal(name, "transactions");
+        return { doc: () => bonusReference };
+      },
+    };
     let record: Record<string, unknown> | undefined;
     let creates = 0;
     const database: WalletDatabaseLike = {
@@ -40,6 +47,11 @@ describe("wallet initialization", () => {
             return { exists: record != null };
           },
           create: (ref, data) => {
+            if (ref === bonusReference) {
+              assert.equal(bonus, undefined);
+              bonus = data;
+              return;
+            }
             assert.equal(ref, reference);
             assert.equal(record, undefined);
             record = data;
@@ -55,7 +67,14 @@ describe("wallet initialization", () => {
       await initializeWallet("firebase-user", database, () => stamp),
       { created: true },
     );
-    assert.equal(record?.coins, 0);
+    assert.equal(record?.coins, 250);
+    assert.deepEqual(bonus, {
+      type: "credit",
+      currency: "coins",
+      amount: 250,
+      reason: "welcome_bonus",
+      createdAt: stamp,
+    });
     assert.equal(record?.diamonds, 0);
     assert.equal(record?.createdAt, stamp);
     assert.equal(record?.updatedAt, stamp);

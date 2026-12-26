@@ -94,7 +94,7 @@ describe("Domino 365 public room listing", () => {
 
   it("updates occupied count on joins, leaves, and reconnection without duplicate seats", async () => {
     const lobby = await connectLobby();
-    const room = await colyseus.createRoom<Domino365RoomState>("domino365", { stake: 150 });
+    const room = await colyseus.createRoom<Domino365RoomState>("domino365", { stake: 250 });
     await lobby.waitForRooms((items) =>
       items.some((item) => item.roomId === room.roomId && item.players === 0)
     );
@@ -129,7 +129,7 @@ describe("Domino 365 public room listing", () => {
 
   it("removes full/game-started rooms from the public listing", async () => {
     const lobby = await connectLobby();
-    const room = await colyseus.createRoom<Domino365RoomState>("domino365", { stake: 300 });
+    const room = await colyseus.createRoom<Domino365RoomState>("domino365", { stake: 500 });
     await lobby.waitForRooms((items) => items.some((item) => item.roomId === room.roomId));
 
     const clients = [];
@@ -144,7 +144,7 @@ describe("Domino 365 public room listing", () => {
     const lobby = await connectLobby();
     await colyseus.createRoom("domino", {});
     await colyseus.createRoom("domino365-bots", {});
-    const room = await colyseus.createRoom<Domino365RoomState>("domino365", { stake: 400 });
+    const room = await colyseus.createRoom<Domino365RoomState>("domino365", { stake: 1000 });
     await lobby.waitForRooms((items) => items.some((item) => item.roomId === room.roomId));
 
     let listings = lobby.latest() ?? [];
@@ -163,7 +163,7 @@ describe("Domino 365 public room listing", () => {
     const eligible = await colyseus.createRoom<Domino365RoomState>("domino365", { stake: 100 });
     await colyseus.createRoom("domino", {});
     await colyseus.createRoom("domino365-bots", {});
-    const full = await colyseus.createRoom<Domino365RoomState>("domino365", { stake: 300 });
+    const full = await colyseus.createRoom<Domino365RoomState>("domino365", { stake: 500 });
     for (let i = 0; i < 4; i++) await colyseus.connectTo(full);
 
     const lobby = await colyseus.sdk.joinOrCreate("domino365-lobby");
@@ -200,7 +200,7 @@ describe("Domino 365 public room listing", () => {
     lobby.send("get_rooms");
     await waitFor(() => received.length > beforeRequest);
 
-    const room = await colyseus.createRoom<Domino365RoomState>("domino365", { stake: 400 });
+    const room = await colyseus.createRoom<Domino365RoomState>("domino365", { stake: 1000 });
     await waitFor(() => received.some((items) => items.some((item) => item.roomId === room.roomId)));
     const players = [];
     for (let i = 0; i < 4; i++) players.push(await colyseus.connectTo(room));

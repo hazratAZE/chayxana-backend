@@ -1,6 +1,29 @@
 import { ColyseusTestServer, boot } from "@colyseus/testing";
 import { createAppConfig } from "../src/app.config.js";
 import { setTokenVerifier, type TokenVerifier } from "../src/services/firebase.js";
+import {
+  InsufficientBalanceError,
+  setStakeLedger,
+  type RoomStake,
+} from "../src/services/roomStakes.js";
+
+/** In-memory balances; players without an entry can afford any stake. */
+export const testBalances = new Map<string, number>();
+const balanceOf = (uid: string) => testBalances.get(uid) ?? 1_000_000;
+
+export function resetMockLedger(): void {
+  testBalances.clear();
+  setStakeLedger({
+    charge: async ({ uid, amount }: RoomStake) => {
+      if (balanceOf(uid) < amount) throw new InsufficientBalanceError();
+      testBalances.set(uid, balanceOf(uid) - amount);
+    },
+    refund: async ({ uid, amount }: RoomStake) => {
+      testBalances.set(uid, balanceOf(uid) + amount);
+      return true;
+    },
+  });
+}
 
 // Tests start games immediately unless they are about the countdown itself.
 process.env.DOMINO365_START_COUNTDOWN_MS = "0";
@@ -40,6 +63,7 @@ export function resetMockAuth(): void {
 export async function getTestServer(): Promise<ColyseusTestServer<any>> {
   if (!testServer) {
     setTokenVerifier(defaultMockVerifier);
+    resetMockLedger();
     testServer = await boot(createAppConfig(true));
   }
   return testServer;

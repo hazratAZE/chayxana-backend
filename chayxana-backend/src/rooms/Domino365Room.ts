@@ -22,6 +22,12 @@ import { getDomino365LayoutOrder } from "../games/domino/domino365/Domino365Boar
 import { chooseDomino365BotMove } from "../games/domino/domino365/Domino365BotStrategy.js";
 import { recordDomino365CompletedGame } from "../services/domino365Stats.js";
 import {
+  getStakeLedger,
+  INSUFFICIENT_BALANCE,
+  InsufficientBalanceError,
+  type RoomStake,
+} from "../services/roomStakes.js";
+import {
   DOMINO365_ALLOWED_STAKES,
   DOMINO365_ROOM_TYPE,
   type Domino365ListingMetadata,
@@ -72,6 +78,10 @@ export class Domino365Room extends Room<{
   private turnEpoch = 0;
   // Server-daxili UID xəritəsi: sessionId -> firebase uid (Public Schema-ya çıxarılmır)
   private playerUids = new Map<string, string>();
+  // Mərci hazırda balansdan çıxılan, hələ yer tutmamış oyunçular: sessionId -> uid
+  private pendingJoins = new Map<string, string>();
+  // Oyun başlayana qədər geri qaytarıla bilən mərclər.
+  private refundableStakes = new Map<string, RoomStake>();
 
   async onCreate(options: { stake?: unknown } = {}): Promise<void> {
     console.log("Domino365 Room created:", this.roomId);
@@ -276,33 +286,27 @@ export class Domino365Room extends Room<{
       options?.name
     );
 
-    if (this.state.status !== "waiting") {
-      throw new ServerError(403, "Game has already started");
-    }
-
-    const slot = this.state.players.length;
-
-    if (slot >= 4) {
-      throw new ServerError(403, "Room is full");
-    }
-
     const uid = auth?.uid;
-    if (!uid) {
-      throw new ServerError(401, "Unauthorized player");
-    }
+    this.assertCanJoin(uid);
 
-    // Eyni otaqda eyni UID ilə artıq oyunçu varsa (qoşulu və ya reconnect gözləyən), yeni join-i blokla
-    for (const [existingSessionId, existingUid] of this.playerUids.entries()) {
-      if (existingUid === uid) {
-        const existingPlayer = this.state.players.find(
-          (p) => p.sessionId === existingSessionId
-        );
-        if (existingPlayer) {
-          throw new ServerError(409, "User is already in this room");
-        }
+    if (this.stake > 0) {
+      // Yer balans yoxlanarkən saxlanılır ki, onu bot və ya başqası tutmasın.
+      this.pendingJoins.set(client.sessionId, uid);
+      try {
+        await this.chargeStake(client.sessionId, uid);
+      } finally {
+        this.pendingJoins.delete(client.sessionId);
+        this.scheduleBotFill();
+      }
+      try {
+        this.assertCanJoin(uid);
+      } catch (error) {
+        await this.refundStake(client.sessionId);
+        throw error;
       }
     }
 
+    const slot = this.state.players.length;
     this.playerUids.set(client.sessionId, uid);
 
     const teamId = slot % 2 === 0 ? "A" : "B";
@@ -350,6 +354,67 @@ export class Domino365Room extends Room<{
       this.scheduleBotFill();
     }
     await this.syncPublicListing();
+  }
+
+  private assertCanJoin(uid: string | undefined): asserts uid is string {
+    if (this.state.status !== "waiting") {
+      throw new ServerError(403, "Game has already started");
+    }
+    if (this.state.players.length + this.pendingJoins.size >= 4) {
+      throw new ServerError(403, "Room is full");
+    }
+    if (!uid) {
+      throw new ServerError(401, "Unauthorized player");
+    }
+
+    // Eyni otaqda eyni UID ilə artıq oyunçu varsa (qoşulu, qoşulan və ya reconnect gözləyən), yeni join-i blokla
+    const alreadyInRoom =
+      [...this.pendingJoins.values()].includes(uid) ||
+      this.state.players.some(
+        (player) => this.playerUids.get(player.sessionId) === uid
+      );
+    if (alreadyInRoom) {
+      throw new ServerError(409, "User is already in this room");
+    }
+  }
+
+  private async chargeStake(sessionId: string, uid: string): Promise<void> {
+    const stake = { uid, sessionId, roomId: this.roomId, amount: this.stake };
+    this.refundableStakes.set(sessionId, stake);
+    try {
+      await getStakeLedger().charge(stake);
+    } catch (error) {
+      if (error instanceof InsufficientBalanceError) {
+        this.refundableStakes.delete(sessionId);
+        throw new ServerError(402, INSUFFICIENT_BALANCE);
+      }
+      console.error(`[Room ${this.roomId}] stake charge failed:`, error);
+      // Cavab itibsə, məbləğ çıxılmış ola bilər; çıxılmayıbsa refund heç nə etmir.
+      await this.refundStake(sessionId);
+      throw new ServerError(503, "Stake could not be charged");
+    }
+  }
+
+  private async refundStake(sessionId: string): Promise<void> {
+    const stake = this.refundableStakes.get(sessionId);
+    if (!stake) return;
+    this.refundableStakes.delete(sessionId);
+
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        await getStakeLedger().refund(stake);
+        return;
+      } catch (error) {
+        if (attempt === 3) {
+          console.error(
+            `[Room ${this.roomId}] stake refund failed: sessionId=${sessionId}, uid=${maskUid(stake.uid)}, amount=${stake.amount}`,
+            error
+          );
+          return;
+        }
+        await new Promise((resolve) => setTimeout(resolve, attempt * 500));
+      }
+    }
   }
 
   // İnternet bağlantısı gözlənilmədən kəsildikdə.
@@ -486,7 +551,11 @@ export class Domino365Room extends Room<{
           this.scheduleBotEmptyGraceCleanup();
         }
       }
-      await this.syncPublicListing();
+      // Oyun başlamadan çıxan oyunçunun mərci geri qaytarılır.
+      await Promise.all([
+        this.refundStake(client.sessionId),
+        this.syncPublicListing(),
+      ]);
 
       return;
     }
@@ -647,6 +716,7 @@ export class Domino365Room extends Room<{
     }));
 
     this.game = createDomino365Game(playerSetup);
+    this.refundableStakes.clear();
 
     // Növbəti raund üçün hər oyunçu yenidən hazır olduğunu bildirməlidir.
     for (const player of this.state.players) player.ready = player.isBot;
@@ -1000,7 +1070,7 @@ export class Domino365Room extends Room<{
     return this.roomName === DOMINO365_ROOM_TYPE &&
       this.state.status === "waiting" &&
       this.game === null &&
-      this.state.players.length < 4 &&
+      this.state.players.length + this.pendingJoins.size < 4 &&
       this.hasRealPlayers();
   }
 

@@ -23,6 +23,7 @@ import { registerSystemAnnouncementRoutes } from "./routes/systemAnnouncements.j
 import { registerLeaderboardRoutes } from "./routes/leaderboard.js";
 import { registerFriendRequestRoutes } from "./routes/friendRequests.js";
 import { registerChatMessageRoutes } from "./routes/chatMessages.js";
+import { registerGameInviteRoutes } from "./routes/gameInvites.js";
 
 export function isDomino365BotsDisabled(
   env: NodeJS.ProcessEnv = process.env
@@ -88,6 +89,7 @@ export function createAppConfig(enableBotRoom = !isDomino365BotsDisabled()) {
       registerLeaderboardRoutes(app);
       registerFriendRequestRoutes(app);
       registerChatMessageRoutes(app);
+      registerGameInviteRoutes(app);
       if (enableDevTools) {
         app.get("/hi", (_req, res) => {
           res.send("It's time to kick ass and chew bubblegum!");

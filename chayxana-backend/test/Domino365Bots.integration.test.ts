@@ -107,6 +107,7 @@ describe("Domino 365 bot room", () => {
         "/api/leaderboard/domino365",
         "POST /api/friends/requests/notify",
         "POST /api/chats/messages/notify",
+        "POST /api/games/invites",
       ]);
     } finally {
       if (previousNodeEnv === undefined) delete process.env.NODE_ENV;

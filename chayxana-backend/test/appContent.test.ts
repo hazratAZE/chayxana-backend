@@ -36,6 +36,15 @@ describe("public app content", () => {
     assert.equal(privacyResponse.status, 200);
     assert.equal(privacy.title, "Məxfilik siyasəti");
     assert.match(privacy.body, /Firebase Authentication/);
+    const termsResponse = await fetch(
+      `http://127.0.0.1:${address.port}/api/app-content/terms-and-privacy`,
+    );
+    const terms = await termsResponse.json() as { title: string; body: string };
+    assert.equal(termsResponse.status, 200);
+    assert.equal(terms.title, "Qaydalar və məxfilik");
+    for (const topic of [/real pul dəyəri yoxdur/, /Botlar/, /Google Mobile Ads/, /silinməsi/]) {
+      assert.match(terms.body, topic);
+    }
     assert.equal(helpResponse.status, 200);
     assert.equal(help.title, "Kömək və dəstək");
     assert.match(help.body, /Problem davam edirsə/);

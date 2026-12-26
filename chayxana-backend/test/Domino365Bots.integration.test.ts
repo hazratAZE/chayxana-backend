@@ -102,6 +102,7 @@ describe("Domino 365 bot room", () => {
         "/api/rewards/ads/ssv",
         "POST /api/rewards/ads/debug-grant",
         "/api/app-content/privacy-policy",
+        "/api/app-content/terms-and-privacy",
         "/api/app-content/help-support",
         "POST /api/admin/announcements/system",
         "/api/leaderboard/domino365",

@@ -364,12 +364,22 @@ Oyunçu 30 saniyə ərzində yenidən qoşulduqda yayımlanır.
 }
 ```
 
-#### `game_abandoned` (`Domino365Room.ts:648-651`)
-Oyunçu oyunu tərk etdikdə və ya 30 saniyəlik reconnect vaxtı bitdikdə yayımlanır.
+#### `player_replaced_by_bot`
+Oyun zamanı oyunçu çıxdıqda və ya 30 saniyəlik reconnect vaxtı bitdikdə yayımlanır. `playerId` dəyişmir, oyun davam edir.
 ```json
 {
   "playerId": "client_session_id_123",
-  "message": "A player left the game."
+  "playerName": "Rustam",
+  "botName": "Player a1b2c3d4"
+}
+```
+
+#### `game_abandoned`
+Server söndükdə (mərclər qaytarılır) və ya otaqda yalnız botlar qaldıqda yayımlanır.
+```json
+{
+  "message": "The game was stopped.",
+  "refundAmount": 100
 }
 ```
 *(Bu hadisədən 5 saniyə sonra otaq bağlanır).*
@@ -390,8 +400,9 @@ stateDiagram-v2
     round_ended --> playing: domino365 room: 4 real users ready; domino365-bots: 2 real users ready (bots ready automatically)
     round_ended --> finished: Komandalardan biri 365 xala çatdıqda
     
-    playing --> abandoned: Oyunçu çıxdıqda və ya 30s reconnect timeout
-    round_ended --> abandoned: Oyunçu çıxdıqda
+    playing --> playing: Oyunçu çıxdıqda yerinə bot keçir
+    playing --> abandoned: Gerçək oyunçu qalmadıqda və ya server söndükdə
+    round_ended --> abandoned: Gerçək oyunçu qalmadıqda və ya server söndükdə
     
     finished --> [*]: 30 saniyə sonra dispose
     abandoned --> [*]: 5 saniyə sonra dispose
@@ -412,9 +423,8 @@ stateDiagram-v2
    - Əgər növbə onun idisə, dayandırılmış timer qalan vaxtdan davam etdirilir.
    - Digər oyunçulara `player_reconnected` yayılır.
 3. **Oyunçu qayıtmadıqda (30 saniyə bitdikdə):**
-   - Server oyunu `abandoned` statusuna keçirir.
-   - Hamıya `game_abandoned` bildirilir.
-   - 5 saniyədən sonra otaq serverdən silinir.
+   - Onun yerinə bot oynayır və hamıya `player_replaced_by_bot` bildirilir.
+   - Otaqda gerçək oyunçu qalmayıbsa, otaq bağlanır.
 
 ---
 

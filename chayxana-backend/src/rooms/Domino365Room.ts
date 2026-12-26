@@ -25,6 +25,7 @@ import {
   getStakeLedger,
   INSUFFICIENT_BALANCE,
   InsufficientBalanceError,
+  prizePerWinner,
   type RoomStake,
 } from "../services/roomStakes.js";
 import {
@@ -80,8 +81,9 @@ export class Domino365Room extends Room<{
   private playerUids = new Map<string, string>();
   // Mərci hazırda balansdan çıxılan, hələ yer tutmamış oyunçular: sessionId -> uid
   private pendingJoins = new Map<string, string>();
-  // Oyun başlayana qədər geri qaytarıla bilən mərclər.
-  private refundableStakes = new Map<string, RoomStake>();
+  // Balansdan çıxılmış, hələ nə qaytarılmış, nə də uduşa çevrilmiş mərclər.
+  private openStakes = new Map<string, RoomStake>();
+  private settlements = new Set<Promise<void>>();
 
   async onCreate(options: { stake?: unknown } = {}): Promise<void> {
     console.log("Domino365 Room created:", this.roomId);
@@ -220,41 +222,46 @@ export class Domino365Room extends Room<{
           `Player ready: ${player.name} (${readyCount}/4)`
         );
 
-        // Dörd oyunçu da hazır olmayıbsa gözləyirik.
-        if (readyCount < 4) return;
-
-        // Hamı hazırdırsa növbəti raund başlayır.
-        this.game = startNextDomino365Round(this.game);
-
-        // Ready vəziyyətləri sıfırlanır.
-        for (const roomPlayer of this.state.players) {
-          roomPlayer.ready = roomPlayer.isBot;
-        }
-
-        this.syncPublicState();
-
-        // Hər oyunçuya yeni əl göndərilir.
-        this.sendAllPrivateHands();
-
-        this.broadcast("round_started", {
-          roundNumber: this.game.roundNumber,
-          currentPlayerId:
-            this.game.players[this.game.currentPlayerIndex].playerId,
-          scoreA: this.game.scores.A,
-          scoreB: this.game.scores.B,
-          endgameMode: this.game.endgameMode,
-        });
-
-        this.startTurnTimer();
-
-        console.log(
-          `Domino365 Round ${this.game.roundNumber} started!`
-        );
-
+        this.startNextRoundIfReady();
       } catch (error) {
         this.sendGameError(client, error);
       }
     });
+  }
+
+  private startNextRoundIfReady(): void {
+    if (this.game?.status !== "round_ended") return;
+
+    // Dörd oyunçu da hazır olmayıbsa gözləyirik.
+    if (!this.state.players.every((item) => item.ready)) return;
+
+    // Hamı hazırdırsa növbəti raund başlayır.
+    this.game = startNextDomino365Round(this.game);
+
+    // Ready vəziyyətləri sıfırlanır.
+    for (const roomPlayer of this.state.players) {
+      roomPlayer.ready = roomPlayer.isBot;
+    }
+
+    this.syncPublicState();
+
+    // Hər oyunçuya yeni əl göndərilir.
+    this.sendAllPrivateHands();
+
+    this.broadcast("round_started", {
+      roundNumber: this.game.roundNumber,
+      currentPlayerId:
+        this.game.players[this.game.currentPlayerIndex].playerId,
+      scoreA: this.game.scores.A,
+      scoreB: this.game.scores.B,
+      endgameMode: this.game.endgameMode,
+    });
+
+    this.startTurnTimer();
+
+    console.log(
+      `Domino365 Round ${this.game.roundNumber} started!`
+    );
   }
 
   async onAuth(
@@ -380,12 +387,12 @@ export class Domino365Room extends Room<{
 
   private async chargeStake(sessionId: string, uid: string): Promise<void> {
     const stake = { uid, sessionId, roomId: this.roomId, amount: this.stake };
-    this.refundableStakes.set(sessionId, stake);
+    this.openStakes.set(sessionId, stake);
     try {
       await getStakeLedger().charge(stake);
     } catch (error) {
       if (error instanceof InsufficientBalanceError) {
-        this.refundableStakes.delete(sessionId);
+        this.openStakes.delete(sessionId);
         throw new ServerError(402, INSUFFICIENT_BALANCE);
       }
       console.error(`[Room ${this.roomId}] stake charge failed:`, error);
@@ -395,19 +402,36 @@ export class Domino365Room extends Room<{
     }
   }
 
-  private async refundStake(sessionId: string): Promise<void> {
-    const stake = this.refundableStakes.get(sessionId);
-    if (!stake) return;
-    this.refundableStakes.delete(sessionId);
+  private refundStake(sessionId: string): Promise<void> {
+    return this.settleStake(sessionId, "refund");
+  }
 
+  /** Mərc yalnız bir dəfə bağlanır: ya geri qaytarılır, ya da uduş ödənilir. */
+  private settleStake(
+    sessionId: string,
+    action: "refund" | "payPrize"
+  ): Promise<void> {
+    const stake = this.openStakes.get(sessionId);
+    if (!stake) return Promise.resolve();
+    this.openStakes.delete(sessionId);
+
+    const settlement = this.runSettlement(stake, action);
+    this.settlements.add(settlement);
+    return settlement.finally(() => this.settlements.delete(settlement));
+  }
+
+  private async runSettlement(
+    stake: RoomStake,
+    action: "refund" | "payPrize"
+  ): Promise<void> {
     for (let attempt = 1; attempt <= 3; attempt++) {
       try {
-        await getStakeLedger().refund(stake);
+        await getStakeLedger()[action](stake);
         return;
       } catch (error) {
         if (attempt === 3) {
           console.error(
-            `[Room ${this.roomId}] stake refund failed: sessionId=${sessionId}, uid=${maskUid(stake.uid)}, amount=${stake.amount}`,
+            `[Room ${this.roomId}] stake ${action} failed: sessionId=${stake.sessionId}, uid=${maskUid(stake.uid)}, stake=${stake.amount}`,
             error
           );
           return;
@@ -415,6 +439,22 @@ export class Domino365Room extends Room<{
         await new Promise((resolve) => setTimeout(resolve, attempt * 500));
       }
     }
+  }
+
+  /** Bank (4 mərc, botlar daxil) qalib komandanın iki oyunçusu arasında bölünür. */
+  private payWinners(winnerTeamId: string | null): void {
+    for (const player of this.game?.players ?? []) {
+      if (player.teamId === winnerTeamId) {
+        void this.settleStake(player.playerId, "payPrize");
+      }
+    }
+    this.openStakes.clear();
+  }
+
+  // Server yenilənəndə yarımçıq qalan oyuna görə heç kim pul itirməsin.
+  onBeforeShutdown(): void {
+    if (this.game) this.abandonGame();
+    super.onBeforeShutdown();
   }
 
   // İnternet bağlantısı gözlənilmədən kəsildikdə.
@@ -463,10 +503,7 @@ export class Domino365Room extends Room<{
       console.log(
         `Domino365 Reconnection failed: ${player.name}`
       );
-
-      if (this.state.status !== "waiting") {
-        this.abandonGame(client.sessionId);
-      }
+      // Colyseus bundan sonra onLeave çağırır; yeri orada bot tutur.
     }
   }
 
@@ -560,9 +597,48 @@ export class Domino365Room extends Room<{
       return;
     }
 
-    // Oyun zamanı oyunçu çıxarsa, oyunu dayandır.
-    this.abandonGame(client.sessionId);
+    // Oyun zamanı oyunçu çıxarsa, yerinə bot davam edir.
+    this.replaceWithBot(player);
     await this.syncPublicListing();
+  }
+
+  /**
+   * Çıxan oyunçunun əli, komandası və növbəsi bota keçir. Oyunçu mərcini
+   * itirir; otaqda gerçək oyunçu qalmayıbsa, otaq bağlanır.
+   */
+  private replaceWithBot(player: Domino365RoomPlayer): void {
+    if (!this.game || this.state.status === "finished" ||
+        this.state.status === "abandoned") return;
+
+    const leftName = player.name;
+    // Mərc bankda qalır, amma uduş artıq bu oyunçuya ödənilmir.
+    this.openStakes.delete(player.sessionId);
+    this.playerUids.delete(player.sessionId);
+
+    // playerId dəyişmir: oyunun daxili vəziyyəti oyunçunu onunla tanıyır.
+    player.sessionId = "";
+    player.uid = "";
+    player.name = this.generateBotDisplayName();
+    player.isBot = true;
+    player.ready = true;
+    player.connected = true;
+
+    if (!this.hasRealPlayers()) {
+      this.abandonGame();
+      return;
+    }
+
+    this.broadcast("player_replaced_by_bot", {
+      playerId: player.playerId,
+      playerName: leftName,
+      botName: player.name,
+    });
+
+    if (this.game.status === "round_ended") {
+      this.startNextRoundIfReady();
+    } else if (this.state.currentPlayerId === player.playerId) {
+      this.startTurnTimer();
+    }
   }
 
   private getWaitingRoomPayload() {
@@ -716,7 +792,6 @@ export class Domino365Room extends Room<{
     }));
 
     this.game = createDomino365Game(playerSetup);
-    this.refundableStakes.clear();
 
     // Növbəti raund üçün hər oyunçu yenidən hazır olduğunu bildirməlidir.
     for (const player of this.state.players) player.ready = player.isBot;
@@ -906,7 +981,9 @@ export class Domino365Room extends Room<{
         winnerTeamId: result.sessionWinnerTeamId,
         bothTeamsReachedTarget: result.bothTeamsReachedTarget,
         scores: result.scores,
+        prizePerPlayer: prizePerWinner(this.stake),
       });
+      this.payWinners(result.sessionWinnerTeamId);
       void this.persistCompletedGameStats();
     }
   }
@@ -1237,7 +1314,8 @@ export class Domino365Room extends Room<{
     );
   }
 
-  private abandonGame(playerId: string): void {
+  /** Oyunu yarımçıq dayandırır və açıq qalan bütün mərcləri qaytarır. */
+  private abandonGame(): void {
     // Eyni abandon hadisəsi iki dəfə işləməsin.
     if (
       this.state.status === "abandoned" ||
@@ -1246,9 +1324,7 @@ export class Domino365Room extends Room<{
       return;
     }
 
-    console.log(
-      `Domino365 Game abandoned by player: ${playerId}`
-    );
+    console.log(`Domino365 Game abandoned: ${this.roomId}`);
 
     this.stopTurnTimer();
 
@@ -1258,9 +1334,12 @@ export class Domino365Room extends Room<{
     this.state.status = "abandoned";
 
     this.broadcast("game_abandoned", {
-      playerId,
-      message: "A player left the game.",
+      message: "The game was stopped.",
+      refundAmount: this.stake,
     });
+    for (const sessionId of [...this.openStakes.keys()]) {
+      void this.refundStake(sessionId);
+    }
 
     this.scheduleRoomDisposal(5000);
   }
@@ -1373,7 +1452,7 @@ export class Domino365Room extends Room<{
     }, delayMs);
   }
 
-  onDispose(): void {
+  async onDispose(): Promise<void> {
     this.isDisposed = true;
     this.clearStartCountdown();
     this.clearReadyDeadline();
@@ -1387,6 +1466,9 @@ export class Domino365Room extends Room<{
     }
 
     this.playerUids.clear();
+
+    // Ödənişlər bitməmiş proses bağlanmasın.
+    await Promise.all(this.settlements);
 
     console.log("Domino365 Room disposed:", this.roomId);
   }

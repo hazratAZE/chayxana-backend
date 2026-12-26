@@ -5,6 +5,7 @@ import { getFirestore, type Firestore } from "firebase-admin/firestore";
 import {
   chargeRoomStake,
   InsufficientBalanceError,
+  payRoomPrize,
   refundRoomStake,
   type StakeDatabaseLike,
 } from "../src/services/roomStakes.js";
@@ -64,6 +65,15 @@ const isLocalEmulator = /^(localhost|127\.0\.0\.1|\[::1\]):\d+$/.test(
     assert.equal(rejected.length, 1);
     assert.ok((rejected[0] as PromiseRejectedResult).reason instanceof InsufficientBalanceError);
     assert.equal(await coins(uid), 0);
+  });
+
+  it("pays a winner once and never also refunds the seat", async () => {
+    const stake = stakeFor(randomUUID(), 100);
+    await chargeRoomStake(stake, database);
+    assert.equal(await payRoomPrize(stake, database), true);
+    assert.equal(await payRoomPrize(stake, database), false);
+    assert.equal(await refundRoomStake(stake, database), false);
+    assert.equal(await coins(stake.uid), 350);
   });
 
   it("refunds nothing when the stake was never charged", async () => {

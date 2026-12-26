@@ -72,18 +72,148 @@ describe("Domino 365 room stakes", () => {
     assert.equal(testBalances.get("uid-owner"), 150);
   });
 
-  it("keeps the stake once the game has started", async () => {
+  /** Four seats at stake 100; names beyond the given ones are bots. */
+  async function startGame(names: string[]) {
     const room = await colyseus.createRoom<Domino365RoomState>("domino365", { stake: 100 });
-    const clients = [];
-    for (const name of ["a", "b", "c", "d"]) {
+    const clients: any[] = [];
+    for (const name of names) {
       testBalances.set(`uid-${name}`, 100);
       clients.push(await join(room, name));
     }
+    for (let i = names.length; i < 4; i++) (room as any).addOneAutoBot();
     readyUp(clients);
     await waitFor(() => room.state.status === "playing");
+    return { room, clients };
+  }
+
+  /** Ends the match through the room's real result handling. */
+  function finish(room: any, winner: "A" | "B") {
+    room.stopTurnTimer();
+    room.game.status = "finished";
+    room.game.roundResult = {
+      sessionEnded: true,
+      sessionWinnerTeamId: winner,
+      scores: { A: winner === "A" ? 365 : 0, B: winner === "B" ? 365 : 0 },
+    };
+    room.statsRecordingStarted = true;
+    room.syncPublicState();
+    room.broadcastRoundResultIfNeeded();
+  }
+  const balances = (...names: string[]) => names.map((name) => testBalances.get(`uid-${name}`));
+
+  it("splits the pot between the two winners", async () => {
+    const { room, clients } = await startGame(["a", "b", "c", "d"]);
+    let prize: number | undefined;
+    clients[1].onMessage("game_finished", (event: any) => { prize = event.prizePerPlayer; });
+    finish(room, "A");
+    await waitFor(() => prize !== undefined);
+    assert.equal(prize, 200);
+    assert.deepEqual(balances("a", "b", "c", "d"), [200, 0, 200, 0]);
+
+    await Promise.all(clients.map((client) => client.leave()));
+    assert.deepEqual(balances("a", "b", "c", "d"), [200, 0, 200, 0]);
+  });
+
+  it("counts bot stakes: a human with a bot partner still wins half of a full pot", async () => {
+    const { room } = await startGame(["solo"]);
+    finish(room, "A");
+    await waitFor(() => testBalances.get("uid-solo") === 200);
+  });
+
+  it("pays nobody when bots win", async () => {
+    const { room, clients } = await startGame(["solo"]);
+    finish(room, "B");
     await clients[0].leave();
-    await waitFor(() => room.state.status === "abandoned");
-    assert.equal(testBalances.get("uid-a"), 0);
+    assert.deepEqual(balances("solo"), [0]);
+  });
+
+  it("a bot takes over for a player who quits and only the partner is paid", async () => {
+    const { room, clients } = await startGame(["a", "b", "c", "d"]);
+    const internal = room as any;
+    internal.stopTurnTimer();
+    let event: any;
+    clients[1].onMessage("player_replaced_by_bot", (message: any) => { event = message; });
+    const seat = room.state.players[0];
+    const { playerId, teamId } = seat;
+    const hand = internal.game.players[0].hand;
+
+    await clients[0].leave();
+    await waitFor(() => event !== undefined);
+    assert.equal(event.playerId, playerId);
+    assert.equal(room.state.status, "playing");
+    assert.equal(seat.isBot, true);
+    assert.equal(seat.uid, "");
+    assert.equal(seat.playerId, playerId);
+    assert.equal(seat.teamId, teamId);
+    assert.equal(internal.game.players[0].hand, hand);
+
+    finish(room, "A");
+    await waitFor(() => testBalances.get("uid-c") === 200);
+    assert.deepEqual(balances("a", "b", "c", "d"), [0, 0, 200, 0]);
+  });
+
+  it("the bot plays at once when the player quits on their own turn", async () => {
+    const previous = process.env.DOMINO365_BOT_MOVE_DELAY_MS;
+    process.env.DOMINO365_BOT_MOVE_DELAY_MS = "10";
+    try {
+      const { room, clients } = await startGame(["a", "b", "c", "d"]);
+      const current = room.state.players.findIndex(
+        (player) => player.playerId === room.state.currentPlayerId,
+      );
+      const quitterId = room.state.players[current].playerId;
+      let movedBy: string | undefined;
+      clients[(current + 1) % 4].onMessage("move_played", (message: any) => {
+        movedBy ??= message.playerId;
+      });
+      await clients[current].leave();
+      await waitFor(() => movedBy !== undefined);
+      assert.equal(movedBy, quitterId);
+    } finally {
+      if (previous === undefined) delete process.env.DOMINO365_BOT_MOVE_DELAY_MS;
+      else process.env.DOMINO365_BOT_MOVE_DELAY_MS = previous;
+    }
+  });
+
+  it("a player who never reconnects is replaced by a bot", async () => {
+    const { room, clients } = await startGame(["a", "b", "c", "d"]);
+    // Shortens the 30 second reconnection window.
+    const allow = room.allowReconnection.bind(room);
+    (room as any).allowReconnection = (client: any) => allow(client, 0.1);
+    await clients[0].leave(false);
+    await waitFor(() => room.state.players[0].isBot);
+    assert.equal(room.state.status, "playing");
+  });
+
+  it("the next round starts when the only unready player quits", async () => {
+    const { room, clients } = await startGame(["a", "b", "c", "d"]);
+    const internal = room as any;
+    internal.stopTurnTimer();
+    internal.game.status = "round_ended";
+    internal.game.roundResult = { sessionEnded: false, scores: { A: 10, B: 5 } };
+    internal.syncPublicState();
+    readyUp(clients.slice(1));
+    await waitFor(() => room.state.players.filter((player) => player.ready).length === 3);
+    await clients[0].leave();
+    await waitFor(() => room.state.roundNumber === 2);
+    assert.equal(room.state.status, "playing");
+  });
+
+  it("closes the room once only bots are left", async () => {
+    const { room, clients } = await startGame(["a", "b"]);
+    await clients[0].leave();
+    await waitFor(() => room.state.players[0].isBot);
+    assert.equal(room.state.status, "playing");
+    await clients[1].leave();
+    await waitFor(() => {
+      try { return !colyseus.getRoomById(room.roomId); } catch { return true; }
+    });
+    assert.deepEqual(balances("a", "b"), [0, 0]);
+  });
+
+  it("refunds everyone when the server shuts down mid-game", async () => {
+    const { room } = await startGame(["a", "b", "c", "d"]);
+    room.onBeforeShutdown();
+    await waitFor(() => balances("a", "b", "c", "d").every((coins) => coins === 100));
   });
 
   it("does not charge the same user twice for parallel joins to one room", async () => {
@@ -94,6 +224,7 @@ describe("Domino 365 room stakes", () => {
         await new Promise((resolve) => setTimeout(resolve, 100));
       },
       refund: async () => true,
+      payPrize: async () => true,
     });
     const room = await colyseus.createRoom<Domino365RoomState>("domino365", { stake: 100 });
     const results = await Promise.allSettled([join(room, "same"), join(room, "same")]);
@@ -107,6 +238,7 @@ describe("Domino 365 room stakes", () => {
     setStakeLedger({
       charge: async () => { throw new Error("deadline exceeded"); },
       refund: async ({ uid }) => { refunded.push(uid); return true; },
+      payPrize: async () => true,
     });
     const room = await colyseus.createRoom<Domino365RoomState>("domino365", { stake: 100 });
     await assert.rejects(() => join(room, "unlucky"), /Stake could not be charged/);

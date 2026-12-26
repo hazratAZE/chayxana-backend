@@ -4,6 +4,7 @@ import { setTokenVerifier, type TokenVerifier } from "../src/services/firebase.j
 import {
   InsufficientBalanceError,
   setStakeLedger,
+  prizePerWinner,
   type RoomStake,
 } from "../src/services/roomStakes.js";
 
@@ -20,6 +21,10 @@ export function resetMockLedger(): void {
     },
     refund: async ({ uid, amount }: RoomStake) => {
       testBalances.set(uid, balanceOf(uid) + amount);
+      return true;
+    },
+    payPrize: async ({ uid, amount }: RoomStake) => {
+      testBalances.set(uid, balanceOf(uid) + prizePerWinner(amount));
       return true;
     },
   });

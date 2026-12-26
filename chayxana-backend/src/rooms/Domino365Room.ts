@@ -72,8 +72,6 @@ export class Domino365Room extends Room<{
   private roomCleanupTimer: Delayed | null = null;
   private botFillTimer: Delayed | null = null;
   private botTurnTimer: Delayed | null = null;
-  private botEmptyGraceCleanupTimer: Delayed | null = null;
-  private botEmptyGraceCleanupGeneration = 0;
   private isDisposed = false;
   private readonly botFillIntervalMs = 5000;
   private statsRecordingStarted = false;
@@ -344,7 +342,6 @@ export class Domino365Room extends Room<{
     player.handCount = 7;
 
     this.state.players.push(player);
-    this.clearBotEmptyGraceCleanupTimer();
 
     console.log(
       `[Room ${this.roomId}] onJoin: sessionId=${client.sessionId}, uid=${maskUid(uid)}, name="${name}", seat=${slot}, clients=${this.clients.length}, statePlayers=${this.state.players.length}`
@@ -409,6 +406,10 @@ export class Domino365Room extends Room<{
     if (!hold) return false;
     hold.clear();
     return this.heldInvites.delete(uid!);
+  }
+
+  private releaseAllInvites(): void {
+    for (const uid of [...this.heldInvites.keys()]) this.releaseInvite(uid);
   }
 
   private assertCanJoin(
@@ -618,13 +619,10 @@ export class Domino365Room extends Room<{
       this.playerUids.delete(client.sessionId);
       this.removeWaitingSeat(playerIndex);
       if (this.roomName === DOMINO365_ROOM_TYPE) {
-        if (this.hasRealPlayers()) {
-          this.clearBotEmptyGraceCleanupTimer();
-          this.scheduleBotFill();
-        } else {
-          this.clearBotFillTimer();
-          this.scheduleBotEmptyGraceCleanup();
-        }
+        // Dəvət edən qalmayıbsa, dəvətlilərin yeri də saxlanılmır.
+        if (!this.hasRealPlayers()) this.releaseAllInvites();
+        // Son oyunçu çıxsa da, botlar otağı doldurur (bax: addOneAutoBot).
+        this.scheduleBotFill();
       }
       // Oyun başlamadan çıxan oyunçunun mərci geri qaytarılır.
       await Promise.all([
@@ -837,7 +835,6 @@ export class Domino365Room extends Room<{
 
     // Oyun başladıqdan sonra yeni oyunçu qəbul etmə.
     this.clearBotFillTimer();
-    this.clearBotEmptyGraceCleanupTimer();
     this.autoDispose = true;
     this.lock();
 
@@ -848,7 +845,7 @@ export class Domino365Room extends Room<{
     }));
 
     this.game = createDomino365Game(playerSetup);
-    for (const uid of [...this.heldInvites.keys()]) this.releaseInvite(uid);
+    this.releaseAllInvites();
 
     // Növbəti raund üçün hər oyunçu yenidən hazır olduğunu bildirməlidir.
     for (const player of this.state.players) player.ready = player.isBot;
@@ -1204,8 +1201,8 @@ export class Domino365Room extends Room<{
     return this.roomName === DOMINO365_ROOM_TYPE &&
       this.state.status === "waiting" &&
       this.game === null &&
-      this.state.players.length + this.pendingJoins.size + this.heldInvites.size < 4 &&
-      this.hasRealPlayers();
+      this.state.players.length > 0 &&
+      this.state.players.length + this.pendingJoins.size + this.heldInvites.size < 4;
   }
 
   private scheduleBotFill(): void {
@@ -1246,53 +1243,20 @@ export class Domino365Room extends Room<{
     });
     this.broadcastWaitingRoomUpdated();
     this.syncSeatLock();
+
+    // Oyun başlayardı, amma yalnız botların oynadığı otaq saxlanılmır.
+    if (this.state.players.length === 4 && !this.hasRealPlayers()) {
+      this.disconnect().catch((error) => {
+        console.error("Error disposing bot-only Domino365 room:", error);
+      });
+      return;
+    }
     void this.syncPublicListing();
 
     this.updateWaitingTimers();
     if (this.state.status === "waiting") {
       this.scheduleBotFill();
     }
-  }
-
-  private canCleanupEmptyBotWaitingRoom(): boolean {
-    return !this.isDisposed &&
-      this.roomName === DOMINO365_ROOM_TYPE &&
-      this.state.status === "waiting" &&
-      this.game === null &&
-      !this.hasRealPlayers() &&
-      this.state.players.some((player) => player.isBot);
-  }
-
-  private scheduleBotEmptyGraceCleanup(): void {
-    if (!this.canCleanupEmptyBotWaitingRoom() || this.botEmptyGraceCleanupTimer) return;
-
-    const generation = ++this.botEmptyGraceCleanupGeneration;
-    let timer: Delayed;
-    timer = this.clock.setTimeout(async () => {
-      if (
-        generation !== this.botEmptyGraceCleanupGeneration ||
-        this.botEmptyGraceCleanupTimer !== timer
-      ) {
-        return;
-      }
-
-      this.botEmptyGraceCleanupTimer = null;
-      this.botEmptyGraceCleanupGeneration++;
-      if (!this.canCleanupEmptyBotWaitingRoom()) return;
-
-      try {
-        await this.disconnect();
-      } catch (error) {
-        console.error("Error disposing empty Domino365 bot room:", error);
-      }
-    }, 120_000);
-    this.botEmptyGraceCleanupTimer = timer;
-  }
-
-  private clearBotEmptyGraceCleanupTimer(): void {
-    this.botEmptyGraceCleanupGeneration++;
-    this.botEmptyGraceCleanupTimer?.clear();
-    this.botEmptyGraceCleanupTimer = null;
   }
 
   private clearBotFillTimer(): void {
@@ -1513,7 +1477,6 @@ export class Domino365Room extends Room<{
     this.isDisposed = true;
     this.clearStartCountdown();
     this.clearReadyDeadline();
-    this.clearBotEmptyGraceCleanupTimer();
     this.clearBotFillTimer();
     this.stopTurnTimer();
 

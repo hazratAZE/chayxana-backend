@@ -182,122 +182,82 @@ describe("Domino 365 automatic bot fill", () => {
     await client.leave();
   });
 
-  it("stops filling when the last human leaves and restarts when a human joins later", async () => {
-    const { room, clock } = await setup();
-    const first = await colyseus.connectTo(room, { name: "Human A" });
-    const second = await colyseus.connectTo(room, { name: "Human B" });
-    const firstTimer = clock.pending(5000)[0];
-    assert.ok(firstTimer);
-    await first.leave();
-    await waitFor(() => room.state.players.length === 1);
-    assert.strictEqual(firstTimer.cleared, false);
-    await clock.fire(firstTimer);
-    assert.strictEqual(room.state.players.length, 2);
+  const onlyBots = (room: any) => room.state.players.length > 0 &&
+    room.state.players.every((player: any) => player.isBot);
+  const isOpen = (room: any) => {
+    try { return Boolean(colyseus.getRoomById(room.roomId)); } catch { return false; }
+  };
 
-    const nextTimer = clock.pending(5000)[0];
-    assert.ok(nextTimer);
-    await second.leave();
-    await waitFor(() => !room.state.players.some((player) => !player.isBot));
-    assert.strictEqual(nextTimer.cleared, true);
-    assert.strictEqual(clock.pending(5000).length, 0);
-    const graceTimer = clock.pending(120_000)[0];
-    assert.ok(graceTimer, "a two-minute cleanup timer should start for a bot-only waiting room");
-
-    const later = await colyseus.connectTo(room, { name: "Human C" });
-    assert.strictEqual(graceTimer.cleared, true);
-    assert.strictEqual(clock.pending(5000).length, 1);
-    await clock.fire(clock.pending(5000)[0]);
-    assert.strictEqual(room.state.players.length, 3);
-    await clock.invoke(graceTimer);
-    assert.strictEqual((room as any).isDisposed, false);
-    clock.restore();
-    await later.leave();
-  });
-
-  it("disconnects an empty bot waiting room after the two-minute grace period", async () => {
-    const { room, clock } = await setup();
-    const first = await colyseus.connectTo(room, { name: "Human A" });
-    const second = await colyseus.connectTo(room, { name: "Human B" });
-    await clock.fire(clock.pending(5000)[0]);
-    await first.leave();
-    await waitFor(() => room.state.players.length === 2);
-    await clock.fire(clock.pending(5000)[0]);
-    await second.leave();
-    await waitFor(() => !room.state.players.some((player) => !player.isBot));
-
-    const graceTimer = clock.pending(120_000)[0];
-    assert.ok(graceTimer);
-    let disposed = false;
-    const internal = room as any;
-    const originalOnDispose = internal.onDispose.bind(room);
-    internal.onDispose = () => {
-      disposed = true;
-      originalOnDispose();
-    };
-
-    await clock.fire(graceTimer);
-    await waitFor(() => disposed);
-    assert.strictEqual(room.state.status, "waiting");
-    clock.restore();
-  });
-
-  it("cancels grace cleanup if a later player returns and the game starts", async () => {
-    const { room, clock } = await setup();
-    const first = await colyseus.connectTo(room, { name: "Human A" });
-    await clock.fire(clock.pending(5000)[0]);
-    await first.leave();
-    await waitFor(() => !room.state.players.some((player) => !player.isBot));
-
-    const graceTimer = clock.pending(120_000)[0];
-    assert.ok(graceTimer);
-    const returning = await colyseus.connectTo(room, { name: "Human B" });
-    assert.strictEqual(graceTimer.cleared, true);
-
-    readyUp([returning]);
-    await waitFor(() => room.state.players.every((player) => player.ready));
-    while (room.state.status === "waiting") {
-      const fillTimer = clock.pending(5000)[0];
-      assert.ok(fillTimer);
-      await clock.fire(fillTimer);
-    }
-    assert.strictEqual(room.state.status, "playing");
-    assert.strictEqual(clock.pending(120_000).length, 0);
-    await clock.invoke(graceTimer);
-    assert.strictEqual((room as any).isDisposed, false);
-    clock.restore();
-    await returning.leave();
-  });
-
-  it("does not start grace cleanup while the 30-second reconnect is pending", async () => {
-    const { room, clock } = await setup();
-    const client = await colyseus.connectTo(room, { name: "Human" });
-    const token = client.reconnectionToken;
-    await clock.fire(clock.pending(5000)[0]);
-    await client.leave(false);
-    await waitFor(() => room.state.players[0].connected === false);
-    assert.strictEqual(clock.pending(120_000).length, 0);
-
-    const reconnected = await colyseus.sdk.reconnect(token);
-    await waitFor(() => room.state.players[0].connected === true);
-    assert.strictEqual(clock.pending(120_000).length, 0);
-    await reconnected.leave();
-    await waitFor(() => !room.state.players.some((player) => !player.isBot));
-    assert.strictEqual(clock.pending(120_000).length, 1);
-    clock.restore();
-  });
-
-  it("clears the grace cleanup timer during room disposal", async () => {
+  it("after the last human leaves, bots fill the room and it closes", async () => {
     const { room, clock } = await setup();
     const client = await colyseus.connectTo(room, { name: "Human" });
     await clock.fire(clock.pending(5000)[0]);
     await client.leave();
-    await waitFor(() => !room.state.players.some((player) => !player.isBot));
-    const graceTimer = clock.pending(120_000)[0];
-    assert.ok(graceTimer);
-    (room as any).onDispose();
-    assert.strictEqual(graceTimer.cleared, true);
+    await waitFor(() => onlyBots(room));
+
+    for (const count of [2, 3]) {
+      await clock.fire(clock.pending(5000)[0]);
+      assert.strictEqual(room.state.players.length, count);
+      assert.strictEqual(isOpen(room), true);
+    }
+    await clock.fire(clock.pending(5000)[0]);
+    await waitFor(() => !isOpen(room));
+    assert.strictEqual((room as any).game, null);
     clock.restore();
   });
+
+  it("closes a full room soon after its only human leaves", async () => {
+    const { room, clock } = await setup();
+    const client = await colyseus.connectTo(room, { name: "Human" });
+    while (room.state.players.length < 4) await clock.fire(clock.pending(5000)[0]);
+    await client.leave();
+    await waitFor(() => onlyBots(room));
+    await clock.fire(clock.pending(5000)[0]);
+    await waitFor(() => !isOpen(room));
+    clock.restore();
+  });
+
+  it("a human who joins while the bots are filling plays a normal game", async () => {
+    const { room, clock } = await setup();
+    const first = await colyseus.connectTo(room, { name: "Human A" });
+    await clock.fire(clock.pending(5000)[0]);
+    await first.leave();
+    await waitFor(() => onlyBots(room));
+    await clock.fire(clock.pending(5000)[0]);
+
+    const second = await colyseus.connectTo(room, { name: "Human B" });
+    await fill(room, clock, second);
+    assert.strictEqual(isOpen(room), true);
+    clock.restore();
+    await second.leave();
+  });
+
+  it("a dropped human keeps the seat while reconnecting", async () => {
+    const { room, clock } = await setup();
+    const client = await colyseus.connectTo(room, { name: "Human" });
+    const token = client.reconnectionToken;
+    await client.leave(false);
+    await waitFor(() => room.state.players[0].connected === false);
+    while (room.state.players.length < 4) await clock.fire(clock.pending(5000)[0]);
+    assert.strictEqual(isOpen(room), true);
+    const reconnected = await colyseus.sdk.reconnect(token);
+    await waitFor(() => room.state.players[0].connected === true);
+    clock.restore();
+    await reconnected.leave();
+  });
+
+  it("an unanswered invite does not keep an abandoned room open", async () => {
+    const { room, clock } = await setup();
+    const client = await colyseus.connectTo(room, { name: "Human", token: "mock-token-owner" });
+    await clock.fire(clock.pending(5000)[0]);
+    (room as any).holdSeatForInvite("uid-owner", "uid-friend");
+    await client.leave();
+    await waitFor(() => onlyBots(room));
+    assert.strictEqual((room as any).heldInvites.size, 0);
+    assert.strictEqual(clock.pending(5000).length, 1);
+    clock.restore();
+  });
+
   it("clears pending fill and bot-turn timers on disposal", async () => {
     const { room, clock } = await setup();
     const client = await colyseus.connectTo(room, { name: "Human" });

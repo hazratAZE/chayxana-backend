@@ -229,6 +229,75 @@ describe("Domino 365 bot room", () => {
     for (const client of clients) await client.leave();
   });
 
+  describe("round break", () => {
+    let previous: string | undefined;
+    beforeEach(() => { previous = process.env.DOMINO365_ROUND_BREAK_MS; });
+    afterEach(() => {
+      if (previous === undefined) delete process.env.DOMINO365_ROUND_BREAK_MS;
+      else process.env.DOMINO365_ROUND_BREAK_MS = previous;
+    });
+
+    async function endedRound(breakMs?: string) {
+      if (breakMs === undefined) delete process.env.DOMINO365_ROUND_BREAK_MS;
+      else process.env.DOMINO365_ROUND_BREAK_MS = breakMs;
+      const { room, clients } = await createBotGame();
+      const internal = room as any;
+      internal.stopTurnTimer();
+      const delays: number[] = [];
+      const setTimer = internal.clock.setTimeout.bind(internal.clock);
+      internal.clock.setTimeout = (callback: () => void, delay: number) => {
+        delays.push(delay);
+        return setTimer(callback, delay);
+      };
+      internal.game.status = "round_ended";
+      internal.game.roundResult = settleDomino365Round({
+        players: internal.game.players.map((player: any) => ({ ...player, hand: [] })),
+        scores: internal.game.scores,
+        endReason: { type: "blocked" },
+        endgameMode: internal.game.endgameMode,
+      });
+      internal.syncPublicState();
+      internal.broadcastRoundResultIfNeeded();
+      internal.clock.setTimeout = setTimer;
+      return { room, clients, internal, delays };
+    }
+
+    it("lasts 15 seconds unless everybody is ready earlier", async () => {
+      const { room, clients, internal, delays } = await endedRound();
+      assert.deepStrictEqual(delays, [15_000]);
+      readyUp(clients);
+      await waitFor(() => room.state.roundNumber === 2);
+      assert.strictEqual(internal.roundBreakTimer, null);
+      for (const client of clients) await client.leave();
+    });
+
+    it("starts the next round without a missing player, whose late ready is ignored", async () => {
+      const { room, clients } = await endedRound("80");
+      let errors = 0;
+      clients[1].onMessage("game_error", () => errors++);
+      clients[0].send("ready");
+      await waitFor(() => room.state.roundNumber === 2);
+      assert.strictEqual(room.state.status, "playing");
+      assert.strictEqual(room.state.players[1].ready, false);
+      clients[1].send("ready");
+      await new Promise((resolve) => setTimeout(resolve, 120));
+      assert.strictEqual(errors, 0);
+      assert.strictEqual(room.state.players[1].ready, false);
+      assert.strictEqual(room.state.roundNumber, 2);
+      for (const client of clients) await client.leave();
+    });
+
+    it("does not start a round after the game was abandoned", async () => {
+      const { room, clients, internal } = await endedRound("80");
+      internal.abandonGame();
+      assert.strictEqual(internal.roundBreakTimer, null);
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      assert.strictEqual(room.state.roundNumber, 1);
+      assert.strictEqual(room.state.status, "abandoned");
+      for (const client of clients) await client.leave();
+    });
+  });
+
   it("completes a real bot round once, reconnects a human, and continues into the next round", async () => {
     const { room, clients } = await createBotGame();
     const internal = room as any;

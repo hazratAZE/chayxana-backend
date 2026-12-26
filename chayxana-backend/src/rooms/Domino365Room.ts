@@ -60,6 +60,7 @@ export class Domino365Room extends Room<{
   private startCountdownEndsAt = 0;
   private readyDeadlineTimer: Delayed | null = null;
   private readyDeadlineEndsAt = 0;
+  private roundBreakTimer: Delayed | null = null;
   private readonly turnTimeoutMs = 25000;
   private stake = 0;
   private listingUpdate: Promise<void> = Promise.resolve();
@@ -196,6 +197,9 @@ export class Domino365Room extends Room<{
           throw new Error("Game has already finished");
         }
 
+        // Raund arası vaxtı bitibsə, gecikmiş Ready artıq lazım deyil.
+        if (this.game.status === "playing") return;
+
         // Ready yalnız raund bitdikdən sonra mümkündür.
         if (this.game.status !== "round_ended") {
           throw new Error("Cannot ready up before round ends");
@@ -228,11 +232,37 @@ export class Domino365Room extends Room<{
     });
   }
 
+  /**
+   * Növbəti raund hazır olmayanı sonsuz gözləmir. Tətbiq özü 10 saniyədən
+   * sonra Ready göndərir, ona görə hədd ondan bir az uzundur.
+   */
+  private startRoundBreak(): void {
+    this.clearRoundBreak();
+    this.roundBreakTimer = this.clock.setTimeout(() => {
+      this.roundBreakTimer = null;
+      if (this.game?.status !== "round_ended" ||
+          this.state.status === "abandoned") return;
+      for (const player of this.state.players) player.ready = true;
+      try {
+        this.startNextRoundIfReady();
+      } catch (error) {
+        console.error("Starting the next round failed:", error);
+      }
+    }, getDurationMs(process.env.DOMINO365_ROUND_BREAK_MS, 15_000));
+  }
+
+  private clearRoundBreak(): void {
+    this.roundBreakTimer?.clear();
+    this.roundBreakTimer = null;
+  }
+
   private startNextRoundIfReady(): void {
     if (this.game?.status !== "round_ended") return;
 
     // Dörd oyunçu da hazır olmayıbsa gözləyirik.
     if (!this.state.players.every((item) => item.ready)) return;
+
+    this.clearRoundBreak();
 
     // Hamı hazırdırsa növbəti raund başlayır.
     this.game = startNextDomino365Round(this.game);
@@ -1035,6 +1065,8 @@ export class Domino365Room extends Room<{
       });
       this.payWinners(result.sessionWinnerTeamId);
       void this.persistCompletedGameStats();
+    } else {
+      this.startRoundBreak();
     }
   }
 
@@ -1344,6 +1376,7 @@ export class Domino365Room extends Room<{
     console.log(`Domino365 Game abandoned: ${this.roomId}`);
 
     this.stopTurnTimer();
+    this.clearRoundBreak();
 
     this.pausedTurnRemainingMs = 0;
     this.pausedTurnPlayerId = null;
@@ -1473,6 +1506,7 @@ export class Domino365Room extends Room<{
     this.isDisposed = true;
     this.clearStartCountdown();
     this.clearReadyDeadline();
+    this.clearRoundBreak();
     this.clearBotFillTimer();
     this.stopTurnTimer();
 

@@ -85,6 +85,7 @@ const HELP_SUPPORT = `Kömək və dəstək
 
 • Tətbiq açılmır və ya oyun otağına qoşulmur: internet bağlantısını yoxlayın, tətbiqi yenidən açın və bir qədər sonra təkrar cəhd edin.
 • Profil, dostluq və ya söhbətlə bağlı problem: hesabınızın düzgün açıldığını və dostluq sorğusunun qəbul edildiyini yoxlayın.
+• Botlar: oyunçu çatmadıqda və ya oyundan çıxanda yerinə bot oynaya bilər.
 • Balans və reklam mükafatı: balans səhifəsini yeniləyin. Mükafat təsdiqi serverdən gecikə bilər; eyni reklamı təkrar izləməzdən əvvəl balansı yenidən yoxlayın.
 • Problem davam edirsə, tətbiqin rəsmi yayımlandığı platformadakı developer səhifəsindən müraciət edin. Müraciətə problem olan bölməni, baş verdiyi vaxtı və cihaz modelini əlavə edin.
 

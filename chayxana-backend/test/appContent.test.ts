@@ -48,5 +48,6 @@ describe("public app content", () => {
     assert.equal(helpResponse.status, 200);
     assert.equal(help.title, "Kömək və dəstək");
     assert.match(help.body, /Problem davam edirsə/);
+    assert.match(help.body, /yerinə bot oynaya bilər/);
   });
 });

@@ -25,14 +25,14 @@ function makeFakeDatabase(collections: Record<string, FakeDoc[]>): LeaderboardDa
     let maxDocs = Number.POSITIVE_INFINITY;
 
     const query: LeaderboardQuery = {
-      where(field, _op, value) {
+      where(field, op, value) {
         filters.push((doc) => {
           const v = doc.data[field];
           if (v instanceof Date && value instanceof Date) {
             return v.getTime() >= value.getTime();
           }
           if (typeof v === "number" && typeof value === "number") {
-            return v >= value;
+            return op === ">" ? v > value : v >= value;
           }
           return false;
         });
@@ -46,6 +46,14 @@ function makeFakeDatabase(collections: Record<string, FakeDoc[]>): LeaderboardDa
       limit(n) {
         maxDocs = n;
         return query;
+      },
+      count() {
+        return {
+          get: async () => {
+            const count = docs.filter((d) => filters.every((f) => f(d))).length;
+            return { data: () => ({ count }) };
+          },
+        };
       },
       async get() {
         let result = docs.filter((d) => filters.every((f) => f(d)));
@@ -202,23 +210,86 @@ describe("Domino 365 leaderboard service", () => {
     assert.equal(result.entries[0].level, 5);
   });
 
-  it("aggregates weekly matches strictly within the last 7 days", async () => {
-    const result = await getDomino365Leaderboard(
-      { period: "weekly", limit: 10, now },
-      sampleDb(),
-    );
-
-    assert.equal(result.period, "weekly");
-    assert.equal(result.entries.length, 2);
-    // The level belongs to all games, not only to those of the week.
-    assert.equal(result.entries[1].level, 5);
-    assert.deepEqual(
-      result.entries.map((e) => ({ rank: e.rank, uid: e.uid, wins: e.wins, gamesPlayed: e.gamesPlayed })),
-      [
-        { rank: 1, uid: "u3", wins: 2, gamesPlayed: 2 },
-        { rank: 2, uid: "u2", wins: 1, gamesPlayed: 2 },
+  it("ranks a week by its own counters, starting again on Monday", async () => {
+    const week = (players: Array<[string, number, number]>) =>
+      players.map(([uid, wins, losses]) => ({
+        id: uid,
+        data: { uid, wins, losses, draws: 0, gamesPlayed: wins + losses, totalRounds: 1, level: 7 },
+      }));
+    const database = makeFakeDatabase({
+      domino365WeeklyStats: [
+        { id: "2026-12-14", data: {}, subcollections: { players: week([["u1", 9, 0]]) } },
+        { id: "2026-12-21", data: {}, subcollections: { players: week([["u2", 1, 1], ["u3", 2, 0]]) } },
       ],
+    });
+    // now is the Friday of the second week.
+    const result = await getDomino365Leaderboard({ period: "weekly", limit: 10, now }, database);
+    assert.equal(result.period, "weekly");
+    assert.deepEqual(
+      result.entries.map((e) => [e.rank, e.uid, e.wins, e.gamesPlayed, e.winRate, e.level]),
+      [[1, "u3", 2, 2, 100, 7], [2, "u2", 1, 2, 50, 7]],
     );
+    const monday = await getDomino365Leaderboard(
+      { period: "weekly", now: new Date("2026-12-28T08:00:00Z"), uid: "u3" }, database,
+    );
+    assert.deepEqual([monday.entries, monday.me], [[], undefined]);
+    assert.deepEqual(monday.rewards, { coins: [1_000, 500, 250], minWins: 5 });
+    const allTime = await getDomino365Leaderboard({ period: "all_time", now }, database);
+    assert.equal(allTime.rewards, undefined);
+  });
+
+  /** Player n of 130 has n wins, so p130 leads and p1 comes last. */
+  const crowd = () => {
+    const players = Array.from({ length: 130 }, (_, index) => ({
+      id: `p${index + 1}`,
+      data: { gamesPlayed: 200, wins: index + 1, losses: 0, draws: 0, totalRounds: 1, level: 9 },
+    }));
+    return makeFakeDatabase({
+      domino365Stats: players,
+      domino365WeeklyStats: [{ id: "2026-12-21", data: {}, subcollections: { players } }],
+      userDirectory: [{ id: "p5", data: { displayName: "Leyla" } }],
+    });
+  };
+  const ownPlace = async (uid: string | undefined, period: "all_time" | "weekly" = "all_time") =>
+    (await getDomino365Leaderboard({ period, now, uid }, crowd())).me;
+
+  it("tells players below the list their own place", async () => {
+    assert.equal((await ownPlace("p110"))?.rank, 21);
+    // Beyond the players that are read for the list.
+    const last = await ownPlace("p5");
+    assert.deepEqual(
+      [last?.rank, last?.uid, last?.displayName, last?.wins, last?.level],
+      [126, "p5", "Leyla", 5, 4],
+    );
+  });
+
+  it("sees everybody of the week, however many have played", async () => {
+    const { entries } = await getDomino365Leaderboard({ period: "weekly", now }, crowd());
+    assert.deepEqual(entries.slice(0, 2).map((entry) => entry.uid), ["p130", "p129"]);
+    assert.equal((await ownPlace("p110", "weekly"))?.rank, 21);
+    assert.equal((await ownPlace("p5", "weekly"))?.rank, 126);
+  });
+
+  it("adds nobody who is on the list, has not played or did not ask", async () => {
+    for (const uid of ["p130", "p111", "stranger", undefined]) {
+      assert.equal(await ownPlace(uid), undefined, uid);
+    }
+    assert.equal(await ownPlace("stranger", "weekly"), undefined);
+    const empty = await getDomino365Leaderboard(
+      { period: "all_time", limit: 1, now, uid: "u_empty" }, sampleDb(),
+    );
+    assert.equal(empty.me, undefined);
+  });
+
+  it("puts players with equal wins below the list, not on a place within it", async () => {
+    const equal = makeFakeDatabase({
+      domino365Stats: Array.from({ length: 120 }, (_, index) => ({
+        id: `e${index}`,
+        data: { gamesPlayed: 1, wins: 0, losses: 1, draws: 0, totalRounds: 1, updatedAt: twoDaysAgo },
+      })),
+    });
+    const { me } = await getDomino365Leaderboard({ period: "all_time", now, uid: "e119" }, equal);
+    assert.equal(me?.rank, 101);
   });
 
   it("clamps limit and skips players with zero games", async () => {
@@ -234,6 +305,7 @@ describe("Domino 365 leaderboard service", () => {
 describe("GET /api/leaderboard/domino365 route", () => {
   let server: Server;
   let baseUrl: string;
+  let askedFor: string | undefined;
 
   beforeEach(async () => {
     const app = express();
@@ -242,7 +314,7 @@ describe("GET /api/leaderboard/domino365 route", () => {
         if (token === "valid-token") return { uid: "u1" };
         throw new Error("Invalid");
       },
-      fetchDomino365: async ({ period, limit }) => ({
+      fetchDomino365: async ({ period, limit, uid }) => (askedFor = uid, {
         period,
         updatedAt: "2026-12-25T12:00:00.000Z",
         entries: [
@@ -301,5 +373,7 @@ describe("GET /api/leaderboard/domino365 route", () => {
     assert.equal(body.entries.length, 1);
     assert.equal(body.entries[0].uid, "u1");
     assert.equal(body.entries[0].wins, 5);
+    // The place of the signed-in player, whoever the address may name.
+    assert.equal(askedFor, "u1");
   });
 });

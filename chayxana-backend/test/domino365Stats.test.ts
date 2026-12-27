@@ -226,6 +226,30 @@ describe("Domino 365 profile statistics", () => {
     );
   });
 
+  it("counts every week on its own, in step with the total", async () => {
+    const firestore = new MemoryFirestore();
+    const play = (id: string, day: string) => recordDomino365CompletedGame(
+      completedGame(id), firestore, () => "server-time", () => new Date(`${day}T12:00:00Z`),
+    );
+    await play("sunday", "2026-12-27");
+    await play("monday", "2026-12-28");
+    await play("friday", "2027-01-01");
+    // The same game again counts nowhere.
+    await play("friday", "2027-01-01");
+
+    const weekly = (week: string, uid: string) =>
+      firestore.documents.get(`domino365WeeklyStats/${week}/players/${uid}`);
+    assert.equal(weekly("2026-12-21", "alice")?.wins, 1);
+    assert.deepEqual(weekly("2026-12-28", "alice"), {
+      uid: "alice", gamesPlayed: 2, wins: 2, losses: 0, draws: 0,
+      totalRounds: 14, level: 3, updatedAt: "server-time",
+    });
+    assert.deepEqual(
+      [weekly("2026-12-28", "bob")?.wins, weekly("2026-12-28", "bob")?.losses], [0, 2],
+    );
+    assert.equal(firestore.documents.get("domino365Stats/alice")?.wins, 3);
+  });
+
   it("does not record a game without verified participants", async () => {
     const firestore = new MemoryFirestore();
     const game = { ...completedGame(), participants: [] };

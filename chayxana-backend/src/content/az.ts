@@ -33,7 +33,7 @@ Hesabınızı və məlumatlarınızı Profil bölməsində "Hesabı sil" düymə
 3. Coin və almaz
 
 • Coin və almaz yalnız oyun daxilində istifadə olunan virtual vahidlərdir. Onların real pul dəyəri yoxdur, pula çevrilmir, geri satılmır.
-• Yeni hesaba başlanğıc balansı verilir. Gündəlik hədiyyə, reklam və səviyyə mükafatı ilə əlavə Coin qazanmaq olar. Bu mükafatların miqdarı və şərtləri dəyişə bilər.
+• Yeni hesaba başlanğıc balansı verilir. Gündəlik hədiyyə, reklam, səviyyə və həftəlik sıralama mükafatı ilə əlavə Coin qazanmaq olar. Bu mükafatların miqdarı və şərtləri dəyişə bilər.
 
 4. Oyun otaqları və mərc
 

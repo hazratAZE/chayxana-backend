@@ -1,7 +1,11 @@
 import { getFirestore } from "firebase-admin/firestore";
 import { levelFromStats } from "./domino365Stats.js";
+import { gameWeekId, WEEKLY_PLAYERS, WEEKLY_STATS } from "./gameWeek.js";
 
 export type LeaderboardPeriod = "weekly" | "all_time";
+
+/** Coins for the first places of a week, and the wins they need at least. */
+export const WEEKLY_REWARDS = { coins: [1_000, 500, 250], minWins: 5 } as const;
 
 export interface Domino365LeaderboardEntry {
   rank: number;
@@ -21,6 +25,10 @@ export interface Domino365LeaderboardEntry {
 export interface Domino365LeaderboardResult {
   period: LeaderboardPeriod;
   entries: Domino365LeaderboardEntry[];
+  /** The asking player when ranked below the entries. */
+  me?: Domino365LeaderboardEntry;
+  /** Only for a week: what its best players receive in the end. */
+  rewards?: typeof WEEKLY_REWARDS;
   updatedAt: string;
 }
 
@@ -35,10 +43,12 @@ export interface LeaderboardQuerySnapshot {
 }
 
 export interface LeaderboardQuery {
-  where(field: string, op: ">=", value: unknown): LeaderboardQuery;
+  where(field: string, op: ">=" | ">", value: unknown): LeaderboardQuery;
   orderBy(field: string, direction?: "asc" | "desc"): LeaderboardQuery;
   limit(n: number): LeaderboardQuery;
   get(): Promise<LeaderboardQuerySnapshot>;
+  /** Counts on the server: far cheaper than reading the documents. */
+  count(): { get(): Promise<{ data(): { count: number } }> };
 }
 
 export interface LeaderboardDocRef {
@@ -57,7 +67,6 @@ export interface LeaderboardDatabase {
 const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 50;
 const MAX_SCAN = 100;
-const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
 function nonNegativeInt(value: unknown): number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0
@@ -110,6 +119,83 @@ interface AggregatedStats {
   level: number;
 }
 
+function readStats(
+  doc: LeaderboardDocSnapshot,
+  period: LeaderboardPeriod,
+): AggregatedStats | null {
+  const data = doc.data();
+  const gamesPlayed = nonNegativeInt(data?.gamesPlayed);
+  if (gamesPlayed <= 0) return null;
+  return {
+    uid: typeof data?.uid === "string" && data.uid.trim().length > 0
+      ? data.uid.trim()
+      : doc.id,
+    wins: nonNegativeInt(data?.wins),
+    losses: nonNegativeInt(data?.losses),
+    draws: nonNegativeInt(data?.draws),
+    gamesPlayed,
+    totalRounds: nonNegativeInt(data?.totalRounds),
+    // The weekly counters say nothing about the XP, so they carry the level.
+    level: period === "weekly" ? nonNegativeInt(data?.level) : levelFromStats(data),
+  };
+}
+
+function compareStanding(a: AggregatedStats, b: AggregatedStats): number {
+  if (b.wins !== a.wins) return b.wins - a.wins;
+  if (b.gamesPlayed !== a.gamesPlayed) return b.gamesPlayed - a.gamesPlayed;
+  if (b.totalRounds !== a.totalRounds) return b.totalRounds - a.totalRounds;
+  return a.uid.localeCompare(b.uid);
+}
+
+/** The players of one week in exactly the order the leaderboard shows. */
+export function rankWeeklyPlayers(
+  docs: LeaderboardDocSnapshot[],
+): Array<{ uid: string; wins: number }> {
+  return docs
+    .map((doc) => readStats(doc, "weekly"))
+    .filter((item): item is AggregatedStats => item !== null)
+    .sort(compareStanding);
+}
+
+async function toEntry(
+  database: LeaderboardDatabase,
+  item: AggregatedStats,
+  rank: number,
+): Promise<Domino365LeaderboardEntry> {
+  const { displayName, avatarType, avatarId, avatarUrl } = await fetchProfile(database, item.uid);
+  return {
+    rank,
+    uid: item.uid,
+    displayName,
+    avatarType,
+    avatarId,
+    avatarUrl,
+    wins: item.wins,
+    losses: item.losses,
+    draws: item.draws,
+    gamesPlayed: item.gamesPlayed,
+    winRate: Math.round((item.wins / item.gamesPlayed) * 100),
+    level: item.level,
+  };
+}
+
+/** The place of a player outside the entries; null for those who have not played. */
+async function findOwnPlace(
+  uid: string,
+  period: LeaderboardPeriod,
+  ranked: AggregatedStats[],
+  stats: LeaderboardCollectionRef,
+): Promise<{ item: AggregatedStats; rank: number } | null> {
+  const index = ranked.findIndex((item) => item.uid === uid);
+  if (index >= 0) return { item: ranked[index], rank: index + 1 };
+
+  const item = readStats(await stats.doc(uid).get(), period);
+  if (!item) return null;
+  const better = await stats.where("wins", ">", item.wins).count().get();
+  // Everybody in the ranking stands above, some of them with equal wins.
+  return { item, rank: Math.max(better.data().count, ranked.length) + 1 };
+}
+
 async function fetchProfile(
   database: LeaderboardDatabase,
   uid: string,
@@ -131,134 +217,48 @@ async function fetchProfile(
 }
 
 /**
- * Queries real Domino 365 player statistics from Firestore via Admin SDK.
- *
- * Uses only single-field queries so no custom Firestore composite indexes
- * are required:
- * - `all_time`: orders `domino365Stats` by `wins` desc.
- * - `weekly`: filters `domino365Stats` by `updatedAt >= now - 7d`, then
- *   aggregates each player's `matches` with `completedAt >= now - 7d`.
+ * Ranks the players by wins, from the counters `recordDomino365CompletedGame`
+ * keeps: `domino365Stats` for all time, one collection per week for `weekly`.
+ * Both only sort by one field, so no composite indexes are required.
  */
 export async function getDomino365Leaderboard(
   options: {
     period: LeaderboardPeriod;
     limit?: number;
     now?: Date;
+    /** Whose own place is wanted, even if it is far below. */
+    uid?: string;
   },
   database: LeaderboardDatabase = getFirestore() as unknown as LeaderboardDatabase,
 ): Promise<Domino365LeaderboardResult> {
   const period = options.period;
   const limit = clampLimit(options.limit);
   const now = options.now ?? new Date();
-  const statsCollection = database.collection("domino365Stats");
+  const stats = period === "all_time"
+    ? database.collection("domino365Stats")
+    : database.collection(WEEKLY_STATS).doc(gameWeekId(now)).collection(WEEKLY_PLAYERS);
 
-  const aggregated: AggregatedStats[] = [];
+  const snapshot = await stats.orderBy("wins", "desc").limit(MAX_SCAN).get();
+  const aggregated = snapshot.docs
+    .map((doc) => readStats(doc, period))
+    .filter((item): item is AggregatedStats => item !== null);
 
-  if (period === "all_time") {
-    const snapshot = await statsCollection
-      .orderBy("wins", "desc")
-      .limit(MAX_SCAN)
-      .get();
-
-    for (const doc of snapshot.docs) {
-      const data = doc.data();
-      const uid = typeof data?.uid === "string" && data.uid.trim().length > 0
-        ? data.uid.trim()
-        : doc.id;
-      const gamesPlayed = nonNegativeInt(data?.gamesPlayed);
-      if (gamesPlayed <= 0) continue;
-
-      aggregated.push({
-        uid,
-        wins: nonNegativeInt(data?.wins),
-        losses: nonNegativeInt(data?.losses),
-        draws: nonNegativeInt(data?.draws),
-        gamesPlayed,
-        totalRounds: nonNegativeInt(data?.totalRounds),
-        level: levelFromStats(data),
-      });
-    }
-  } else {
-    const weekStart = new Date(now.getTime() - WEEK_MS);
-    const snapshot = await statsCollection
-      .where("updatedAt", ">=", weekStart)
-      .orderBy("updatedAt", "desc")
-      .limit(MAX_SCAN)
-      .get();
-
-    const perPlayer = await Promise.all(
-      snapshot.docs.map(async (doc) => {
-        const data = doc.data();
-        const uid = typeof data?.uid === "string" && data.uid.trim().length > 0
-          ? data.uid.trim()
-          : doc.id;
-        const matchesSnap = await statsCollection
-          .doc(doc.id)
-          .collection("matches")
-          .where("completedAt", ">=", weekStart)
-          .get();
-
-        let wins = 0;
-        let losses = 0;
-        let draws = 0;
-        let gamesPlayed = 0;
-        let totalRounds = 0;
-
-        for (const matchDoc of matchesSnap.docs) {
-          const matchData = matchDoc.data();
-          const outcome = matchData?.outcome;
-          gamesPlayed += 1;
-          if (outcome === "win") wins += 1;
-          else if (outcome === "loss") losses += 1;
-          else if (outcome === "draw") draws += 1;
-          totalRounds += nonNegativeInt(matchData?.roundsPlayed);
-        }
-
-        if (gamesPlayed === 0) return null;
-        return {
-          uid, wins, losses, draws, gamesPlayed, totalRounds,
-          level: levelFromStats(data),
-        };
-      }),
-    );
-
-    for (const item of perPlayer) {
-      if (item !== null) aggregated.push(item);
-    }
-  }
-
-  aggregated.sort((a, b) => {
-    if (b.wins !== a.wins) return b.wins - a.wins;
-    if (b.gamesPlayed !== a.gamesPlayed) return b.gamesPlayed - a.gamesPlayed;
-    if (b.totalRounds !== a.totalRounds) return b.totalRounds - a.totalRounds;
-    return a.uid.localeCompare(b.uid);
-  });
+  aggregated.sort(compareStanding);
 
   const top = aggregated.slice(0, limit);
-  const profiles = await Promise.all(
-    top.map((item) => fetchProfile(database, item.uid)),
-  );
-
-  const entries: Domino365LeaderboardEntry[] = top.map((item, index) => ({
-    rank: index + 1,
-    uid: item.uid,
-    displayName: profiles[index].displayName,
-    avatarType: profiles[index].avatarType,
-    avatarId: profiles[index].avatarId,
-    avatarUrl: profiles[index].avatarUrl,
-    wins: item.wins,
-    losses: item.losses,
-    draws: item.draws,
-    gamesPlayed: item.gamesPlayed,
-    winRate: item.gamesPlayed > 0
-      ? Math.round((item.wins / item.gamesPlayed) * 100)
-      : 0,
-    level: item.level,
-  }));
+  const [entries, own] = await Promise.all([
+    Promise.all(top.map((item, index) => toEntry(database, item, index + 1))),
+    options.uid ? findOwnPlace(options.uid, period, aggregated, stats) : null,
+  ]);
+  const me = own && own.rank > top.length
+    ? await toEntry(database, own.item, own.rank)
+    : undefined;
 
   return {
     period,
     entries,
+    ...(me ? { me } : {}),
+    ...(period === "weekly" ? { rewards: WEEKLY_REWARDS } : {}),
     updatedAt: now.toISOString(),
   };
 }

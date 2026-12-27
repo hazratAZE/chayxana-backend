@@ -11,6 +11,7 @@ export interface LeaderboardRouteDependencies {
   fetchDomino365?: (options: {
     period: LeaderboardPeriod;
     limit?: number;
+    uid?: string;
   }) => Promise<Domino365LeaderboardResult>;
 }
 
@@ -72,7 +73,7 @@ export function registerLeaderboardRoutes(
       }
 
       try {
-        const result = await fetchDomino365({ period, limit });
+        const result = await fetchDomino365({ period, limit, uid: user.uid.trim() });
         response.status(200).json(result);
       } catch {
         response.status(500).json({ error: "Failed to load leaderboard" });

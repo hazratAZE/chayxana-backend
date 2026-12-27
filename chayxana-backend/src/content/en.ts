@@ -32,7 +32,7 @@ You can delete your account and your data yourself with "Delete account" in the 
 3. Coins and diamonds
 
 • Coins and diamonds are virtual units used only inside the game. They have no real money value, cannot be exchanged for money and cannot be sold back.
-• A new account receives a starting balance. More Coins can be earned with the daily gift, ad rewards and level rewards. The amounts and conditions of these rewards may change.
+• A new account receives a starting balance. More Coins can be earned with the daily gift and with rewards for ads, new levels and the weekly ranking. The amounts and conditions of these rewards may change.
 
 4. Game rooms and stakes
 

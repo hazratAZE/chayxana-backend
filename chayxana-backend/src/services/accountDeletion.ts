@@ -1,6 +1,7 @@
 import type { Auth } from "firebase-admin/auth";
 import { FieldValue, getFirestore, type Firestore } from "firebase-admin/firestore";
 import { getFirebaseAuth } from "./firebase.js";
+import { WEEKLY_PLAYERS, WEEKLY_STATS } from "./gameWeek.js";
 
 /**
  * Documents that belong to one player alone, with everything below them. A new
@@ -17,8 +18,13 @@ const OWN_COLLECTIONS = [
 ] as const;
 
 async function deleteOwnDocuments(uid: string, firestore: Firestore): Promise<void> {
-  await Promise.all(OWN_COLLECTIONS.map((name) =>
-    firestore.recursiveDelete(firestore.collection(name).doc(uid))));
+  // The weeks have no documents of their own, which only this call lists.
+  const weeks = await firestore.collection(WEEKLY_STATS).listDocuments();
+  await Promise.all([
+    ...OWN_COLLECTIONS.map((name) =>
+      firestore.recursiveDelete(firestore.collection(name).doc(uid))),
+    ...weeks.map((week) => week.collection(WEEKLY_PLAYERS).doc(uid).delete()),
+  ]);
 }
 
 /** Friendships and chats, which another player shares. */

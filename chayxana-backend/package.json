@@ -23,6 +23,7 @@
     "test:room-stakes:emulator": "npm run test:compile && firebase emulators:exec --only firestore --project demo-room-stakes \"mocha build-test/test/roomStakes.firestore-emulator.test.js --exit --timeout 60000\"",
     "delete-account": "tsx scripts/delete-account.ts",
     "test:account-deletion:emulator": "npm run test:compile && firebase emulators:exec --only firestore --project demo-account-deletion \"mocha build-test/test/accountDeletion.firestore-emulator.test.js build-test/test/deleteAccountTool.firestore-emulator.test.js --exit --timeout 60000\"",
+    "test:weekly-rewards:emulator": "npm run test:compile && firebase emulators:exec --only firestore --project demo-weekly-rewards \"mocha build-test/test/weeklyRewards.firestore-emulator.test.js --exit --timeout 60000\"",
     "test:daily-rewards:emulator": "firebase emulators:exec --only firestore --project demo-daily-rewards \"npm run test:daily-rewards:emulator:connected\"",
     "test:daily-rewards:emulator:connected": "npm run test:compile && node scripts/assert-daily-reward-emulator.js && mocha build-test/test/dailyRewards.firestore-emulator.test.js --exit --timeout 60000"
   },

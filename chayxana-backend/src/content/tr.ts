@@ -32,7 +32,7 @@ Hesabınızı ve verilerinizi Profil bölümündeki "Hesabı sil" düğmesiyle k
 3. Coin ve elmas
 
 • Coin ve elmas yalnızca oyun içinde kullanılan sanal birimlerdir. Gerçek para değerleri yoktur, paraya çevrilemez ve geri satılamaz.
-• Yeni hesaba başlangıç bakiyesi verilir. Günlük hediye, reklam ve seviye ödülleriyle ek Coin kazanılabilir. Bu ödüllerin miktarı ve koşulları değişebilir.
+• Yeni hesaba başlangıç bakiyesi verilir. Günlük hediye, reklam, seviye ve haftalık sıralama ödülleriyle ek Coin kazanılabilir. Bu ödüllerin miktarı ve koşulları değişebilir.
 
 4. Oyun odaları ve bahis
 

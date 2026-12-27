@@ -38,7 +38,9 @@ describe("Domino 365 Player Presence & Synchronization Tests", () => {
     assert.strictEqual(client1.state.players[0].name, "Ali");
     assert.strictEqual(client1.state.players[0].seatIndex, 0);
     assert.strictEqual(client1.state.players[0].connected, true);
-    assert.strictEqual("uid" in client1.state.players[0], false);
+    // Players look up each other's name and avatar by uid.
+    assert.strictEqual(client1.state.players[0].uid, room.state.players[0].uid);
+    assert.notStrictEqual(client1.state.players[0].uid, "");
 
     await client1.leave();
   });

@@ -87,11 +87,17 @@ describe("Domino 365 bot room", () => {
       assert.strictEqual(Object.hasOwn(production.router.endpoints, "api_hello"), false);
 
       const registeredPaths: string[] = [];
+      let globalMiddleware = 0;
       production.options.express({
         post: (path: string) => registeredPaths.push(`POST ${path}`),
         get: (path: string) => registeredPaths.push(path),
-        use: (path: string) => registeredPaths.push(path),
+        use: (path: unknown) => {
+          if (typeof path === "string") registeredPaths.push(path);
+          else globalMiddleware++;
+        },
       });
+      // Only the JSON body parser applies to every path.
+      assert.strictEqual(globalMiddleware, 1);
       assert.deepStrictEqual(registeredPaths, [
         "POST /api/wallet/initialize",
         "/api/rewards/daily/status",
@@ -180,6 +186,12 @@ describe("Domino 365 bot room", () => {
     internal.turnTimeoutMs = 200;
     internal.game.currentPlayerIndex = 2;
     internal.game.roundNumber = 2;
+    // Whatever the bot plays fits the next hand. With a random deal the next
+    // player may have to pass at once, which is a second action of another turn.
+    const hand = (tiles: [number, number][]) =>
+      tiles.map(([left, right]) => ({ id: `${left}-${right}`, left, right }));
+    internal.game.players[2].hand = hand([[6, 6], [5, 6]]);
+    internal.game.players[3].hand = hand([[4, 6], [3, 6]]);
     let actions = 0;
     clients[0].onMessage("move_played", () => actions++);
     clients[0].onMessage("turn_passed", () => actions++);

@@ -51,7 +51,7 @@ describe("Domino 365 Firebase Authentication Tests", () => {
     assert.strictEqual(room.state.players.length, 0);
   });
 
-  it("should accept valid token and NOT expose UID in public Domino365RoomPlayer schema", async () => {
+  it("should accept a valid token and publish only the UID from it", async () => {
     const room = await colyseus.createRoom<Domino365RoomState>("domino365", {});
 
     const client = await colyseus.connectTo(room, {
@@ -65,9 +65,10 @@ describe("Domino 365 Firebase Authentication Tests", () => {
     assert.strictEqual(player.name, "Elvin");
     assert.strictEqual(player.sessionId, client.sessionId);
 
-    // Public schema-da UID olmamalıdır
-    assert.strictEqual("uid" in player, false);
-    assert.strictEqual((player as any).uid, undefined);
+    // UID açıqdır: oyunçular ad və avatarı onunla tapır. Token isə açılmamalıdır.
+    assert.strictEqual(player.uid, "uid-firebase123");
+    const publicState = JSON.stringify(room.state.toJSON());
+    assert.strictEqual(publicState.includes("mock-token"), false);
   });
 
   it("should prevent duplicate active session with the same Firebase UID in the same room", async () => {

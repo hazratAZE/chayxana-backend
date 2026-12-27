@@ -40,6 +40,7 @@ import {
   type InviteSeatResult,
 } from "./Domino365RoomListing.js";
 import { pickBotAvatar } from "./botAvatar.js";
+import { pickBotName } from "./botName.js";
 import { getBotMoveDelayMs, SHUFFLE_ANIMATION_MS } from "./botMoveDelay.js";
 
 function maskUid(uid: string | undefined): string {
@@ -693,11 +694,9 @@ export class Domino365Room extends Room<{
     // playerId dəyişmir: oyunun daxili vəziyyəti oyunçunu onunla tanıyır.
     player.sessionId = "";
     player.uid = "";
-    player.name = this.generateBotDisplayName();
     player.isBot = true;
     // Artıq bot sayılır, ona görə öz köhnə səviyyəsi ortalamaya düşmür.
-    player.level = this.nextBotLevel();
-    player.avatar = this.nextBotAvatar();
+    this.dressAsBot(player);
     player.ready = true;
     player.connected = true;
 
@@ -1227,15 +1226,13 @@ export class Domino365Room extends Room<{
       const bot = new Domino365RoomPlayer();
       bot.sessionId = "";
       bot.playerId = `bot:${this.roomId}:${seatIndex}`;
-      bot.name = this.generateBotDisplayName();
       bot.teamId = seatIndex % 2 === 0 ? "A" : "B";
       bot.isBot = true;
       bot.seatIndex = seatIndex;
       bot.ready = true;
       bot.connected = true;
       bot.handCount = 7;
-      bot.level = this.nextBotLevel();
-      bot.avatar = this.nextBotAvatar();
+      this.dressAsBot(bot);
       this.state.players.push(bot);
     }
     this.broadcastWaitingRoomUpdated();
@@ -1243,21 +1240,12 @@ export class Domino365Room extends Room<{
     this.updateWaitingTimers();
   }
 
-  private generateBotDisplayName(): string {
-    const existingNames = new Set(this.state.players.map((p) => p.name));
-    const alphabet = "0123456789abcdefghijklmnopqrstuvwxyz";
-    for (let attempt = 0; attempt < 20; attempt++) {
-      let suffix = "";
-      for (let i = 0; i < 8; i++) {
-        suffix += alphabet[Math.floor(Math.random() * alphabet.length)];
-      }
-      const candidate = `Player ${suffix}`;
-      if (!existingNames.has(candidate)) {
-        return candidate;
-      }
-    }
-    const fallback = Date.now().toString(36).slice(-8).padStart(8, "0");
-    return `Player ${fallback}`;
+  /** Bota otaqda təkrarlanmayan avatar, ona uyğun ad və səviyyə verir. */
+  private dressAsBot(bot: Domino365RoomPlayer): void {
+    const players = [...this.state.players];
+    bot.avatar = pickBotAvatar(players.map((player) => player.avatar));
+    bot.name = pickBotName(bot.avatar, players.map((player) => player.name));
+    bot.level = this.nextBotLevel();
   }
 
   /** Səviyyə arxa planda yüklənir: otağa giriş onu gözləmir. */
@@ -1271,10 +1259,6 @@ export class Domino365Room extends Room<{
     } catch (error) {
       console.error(`[Domino365 ${this.roomId}] loading a level failed:`, error);
     }
-  }
-
-  private nextBotAvatar(): string {
-    return pickBotAvatar(this.state.players.map((player) => player.avatar));
   }
 
   private nextBotLevel(): number {
@@ -1313,15 +1297,13 @@ export class Domino365Room extends Room<{
     bot.sessionId = "";
     this.autoBotIdSequence++;
     bot.playerId = `bot:${this.roomId}:auto:${this.autoBotIdSequence}`;
-    bot.name = this.generateBotDisplayName();
     bot.teamId = seatIndex % 2 === 0 ? "A" : "B";
     bot.isBot = true;
     bot.seatIndex = seatIndex;
     bot.ready = true;
     bot.connected = true;
     bot.handCount = 7;
-    bot.level = this.nextBotLevel();
-    bot.avatar = this.nextBotAvatar();
+    this.dressAsBot(bot);
     this.state.players.push(bot);
     this.autoDispose = false;
 

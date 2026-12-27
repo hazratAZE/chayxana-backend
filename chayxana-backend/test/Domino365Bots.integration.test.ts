@@ -131,7 +131,8 @@ describe("Domino 365 bot room", () => {
     assert.deepStrictEqual(Array.from(room.state.players, (p) => p.isBot), [false, false, true, true]);
     const bots = room.state.players.filter((p) => p.isBot);
     for (const bot of bots) {
-      assert.match(bot.name, /^Player [0-9a-z]{8}$/);
+      assert.match(bot.name, /^\p{L}{2,20}$/u);
+      assert.notStrictEqual(bot.name, "Player");
     }
     assert.strictEqual(new Set(bots.map((b) => b.name)).size, bots.length);
     assert.ok(room.state.players[2].sessionId === "" && room.state.players[3].sessionId === "");

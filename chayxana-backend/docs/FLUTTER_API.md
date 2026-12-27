@@ -383,7 +383,7 @@ Oyun zamanı oyunçu çıxdıqda və ya 30 saniyəlik reconnect vaxtı bitdikdə
 {
   "playerId": "client_session_id_123",
   "playerName": "Rustam",
-  "botName": "Player a1b2c3d4"
+  "botName": "Elvin"
 }
 ```
 

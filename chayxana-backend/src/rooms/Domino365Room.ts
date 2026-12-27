@@ -34,7 +34,7 @@ import {
   type Domino365ListingMetadata,
   type InviteSeatResult,
 } from "./Domino365RoomListing.js";
-import { getBotMoveDelayMs } from "./botMoveDelay.js";
+import { getBotMoveDelayMs, SHUFFLE_ANIMATION_MS } from "./botMoveDelay.js";
 
 function maskUid(uid: string | undefined): string {
   if (!uid) return "unknown";
@@ -288,7 +288,7 @@ export class Domino365Room extends Room<{
       endgameMode: this.game.endgameMode,
     });
 
-    this.startTurnTimer();
+    this.startFirstTurnTimer();
 
     console.log(
       `Domino365 Round ${this.game.roundNumber} started!`
@@ -898,7 +898,7 @@ export class Domino365Room extends Room<{
     });
 
     void this.syncPublicListing();
-    this.startTurnTimer();
+    this.startFirstTurnTimer();
   }
 
   private sendPrivateHand(client: Client): void {
@@ -1307,6 +1307,11 @@ export class Domino365Room extends Room<{
     this.botTurnTimer = null;
   }
 
+  /** Daşlar qarışdırılarkən heç kim oynaya bilmir: bu vaxt növbədən getmir. */
+  private startFirstTurnTimer(): void {
+    this.startTurnTimer(SHUFFLE_ANIMATION_MS + this.turnTimeoutMs);
+  }
+
   private startTurnTimer(
     durationMs: number = this.turnTimeoutMs
   ): void {
@@ -1340,6 +1345,7 @@ export class Domino365Room extends Room<{
 
     const safeDuration = Math.max(1, durationMs);
 
+    this.state.turnDurationMs = safeDuration;
     this.state.turnExpiresAt = Date.now() + safeDuration;
 
     this.turnTimer = this.clock.setTimeout(() => {

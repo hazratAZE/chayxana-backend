@@ -75,6 +75,9 @@ export const Domino365RoomState = schema({
   winnerTeamId: t.string().default(""),
 
   turnExpiresAt: t.number().default(0),
+
+  /** Növbə elan olunanda qalan vaxt; telefon öz saatını bununla uyğunlaşdırır. */
+  turnDurationMs: t.number().default(0),
 });
 
 export type Domino365RoomState =

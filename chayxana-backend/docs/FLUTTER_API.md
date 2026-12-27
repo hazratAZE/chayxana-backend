@@ -70,6 +70,7 @@ Colyseus State serverdən bütün oyunçulara avtomatik sinxronlaşdırılır (s
 | `spinnerValue` | `number` | `-1` | Spinner daşının xalı (məs: 5-5 üçün 5) |
 | `winnerTeamId` | `string` | `""` | Oyun bitdikdə qalib komanda (`"A"` və ya `"B"`) |
 | `turnExpiresAt` | `number` | `0` | Növbə timer-inin bitəcəyi vaxt (Unix timestamp millisaniyə ilə: `Date.now() + durationMs`). Növbə timer-i yoxdursa `0` olur. |
+| `turnDurationMs` | `number` | `0` | Növbə elan olunanda qalan vaxt (ms). Adi növbədə 25000, raundun ilk növbəsində daş qarışdırma animasiyası (2600) də əlavə olunur, bərpa olunan növbədə isə az olur. |
 
 ---
 

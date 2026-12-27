@@ -204,6 +204,43 @@ describe("Domino 365 bot room", () => {
     for (const client of clients) await client.leave();
   });
 
+  it("the shuffle at the start of a round is not taken from the first turn", async () => {
+    process.env.DOMINO365_BOT_MOVE_DELAY_MS = "24000";
+    const { room, clients } = await createBotGame();
+    const internal = room as any;
+    const left = () => room.state.turnExpiresAt - Date.now();
+    const checkFirstTurn = () => {
+      assert.strictEqual(room.state.turnDurationMs, 27_600);
+      assert.ok(left() > 25_000 && left() <= 27_600, `${left()} ms left`);
+    };
+    checkFirstTurn();
+
+    const first = internal.game.players[internal.game.currentPlayerIndex];
+    const move = findFirstPlayableDomino365Move(internal.game.board, first.hand, true)!;
+    // The next player can always answer, so the turn is timed.
+    for (const player of internal.game.players) {
+      if (player !== first) player.hand = [{ id: "2-2", left: 2, right: 2 }, { id: "3-3", left: 3, right: 3 }];
+    }
+    internal.executePlay(first.playerId, move.tileId, move.endId);
+    assert.strictEqual(room.state.turnDurationMs, 25_000);
+    assert.ok(left() <= 25_000);
+
+    internal.stopTurnTimer();
+    internal.game.status = "round_ended";
+    internal.game.roundResult = settleDomino365Round({
+      players: internal.game.players.map((player: any) => ({ ...player, hand: [] })),
+      scores: internal.game.scores,
+      endReason: { type: "blocked" },
+      endgameMode: internal.game.endgameMode,
+    });
+    room.state.status = "round_ended";
+    for (const player of room.state.players) player.ready = player.isBot;
+    readyUp(clients);
+    await waitFor(() => room.state.roundNumber === 2);
+    checkFirstTurn();
+    for (const client of clients) await client.leave();
+  });
+
   it("human reconnect remains available in bot rooms", async () => {
     const { room, clients } = await createBotGame();
     const [human] = clients;
@@ -491,7 +528,12 @@ describe("Domino 365 bot room", () => {
     const botActionsBeforeRoundTwo = botActions;
     const humanActionsBeforeRoundTwo = humanActions;
     const roundTwoDeadline = Date.now() + 5000;
-    while (botActions === botActionsBeforeRoundTwo && Date.now() < roundTwoDeadline) {
+    // Either side may start the round, so wait until both have acted.
+    while (
+      (botActions === botActionsBeforeRoundTwo || humanActions === humanActionsBeforeRoundTwo) &&
+      room.state.status === "playing" &&
+      Date.now() < roundTwoDeadline
+    ) {
       const game = internal.game;
       const player = game.players[game.currentPlayerIndex];
       const humanIndex = liveClients.findIndex((client) => client.sessionId === player.playerId);

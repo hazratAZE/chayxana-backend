@@ -326,7 +326,8 @@ describe("Domino multiplayer tests", () => {
       (r as any).pauseTurnTimer(activePlayerId);
 
       const pausedMs = (r as any).pausedTurnRemainingMs;
-      assert.ok(pausedMs > 0 && pausedMs <= 25000);
+      // The first turn of a round also waits for the shuffle.
+      assert.ok(pausedMs > 0 && pausedMs <= 27600);
       assert.strictEqual((r as any).pausedTurnPlayerId, activePlayerId);
       assert.strictEqual(room.state.turnExpiresAt, 0);
 

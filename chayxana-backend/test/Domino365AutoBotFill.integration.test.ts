@@ -174,10 +174,14 @@ describe("Domino 365 automatic bot fill", () => {
       spinner: null,
       doubleCandidate: null,
     };
+    internal.game.consecutivePasses = 0;
     internal.game.players[index].hand = [{ id: "0-0", left: 0, right: 0 }];
+    // The next player can answer; otherwise that pass would be counted as well.
+    internal.game.players[(index + 1) % 4].hand = [{ id: "5-6", left: 5, right: 6 }];
+    // Without a fitting tile the bot passes at once, with no thinking time.
     internal.startTurnTimer();
-    await clock.fire(clock.pending(15)[0]);
-    await waitFor(() => room.state.consecutivePasses === 1);
+    assert.strictEqual(room.state.consecutivePasses, 1);
+    assert.notStrictEqual(room.state.currentPlayerId, nextBot.playerId);
     clock.restore();
     await client.leave();
   });
@@ -265,6 +269,8 @@ describe("Domino 365 automatic bot fill", () => {
     const internal = room as any;
     const bot = room.state.players.find((p) => p.isBot)!;
     internal.game.currentPlayerIndex = internal.game.players.findIndex((p: any) => p.playerId === bot.playerId);
+    // In the first round only the holder of 2-3 may start; later anybody can.
+    internal.game.roundNumber = 2;
     internal.startTurnTimer();
     const botTurn = clock.pending(15)[0];
     assert.ok(botTurn);

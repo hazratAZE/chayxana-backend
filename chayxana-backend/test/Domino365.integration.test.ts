@@ -243,6 +243,8 @@ describe("Domino 365 Real Multiplayer Integration Tests", () => {
     const game = (r as any).game;
     const currentPlayer = game.players[game.currentPlayerIndex];
     currentPlayer.hand = [];
+    // The next player can answer; otherwise that pass would be counted as well.
+    game.players[(game.currentPlayerIndex + 1) % 4].hand = [{ id: "5-6", left: 5, right: 6 }];
 
     // Place one tile on board so it is not an empty board
     game.board = {

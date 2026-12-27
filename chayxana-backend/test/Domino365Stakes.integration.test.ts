@@ -114,6 +114,38 @@ describe("Domino 365 room stakes", () => {
     assert.deepEqual(balances("a", "b", "c", "d"), [200, 0, 200, 0]);
   });
 
+  it("sends every player only the own XP once the game is saved", async () => {
+    const { room, clients } = await startGame(["a", "b"]);
+    const received: any[][] = [[], []];
+    clients.forEach((client, index) =>
+      client.onMessage("player_progress", (event: any) => received[index].push(event)));
+    let saved: any;
+    (room as any).recordCompletedGame = async (game: any) => {
+      saved = game;
+      return {
+        recorded: true,
+        playersRecorded: 2,
+        progress: [
+          { uid: "uid-a", xpGained: 100, xp: 100, previousLevel: 1, level: 2, coinsAwarded: 50 },
+          { uid: "uid-b", xpGained: 40, xp: 40, previousLevel: 1, level: 1, coinsAwarded: 0 },
+        ],
+      };
+    };
+    finish(room, "A");
+    (room as any).statsRecordingStarted = false;
+    await (room as any).persistCompletedGameStats();
+    await waitFor(() => received.every((events) => events.length === 1));
+
+    assert.equal(saved.realPlayersAtStart, 2);
+    assert.deepEqual(saved.participants.map((player: any) => player.uid), ["uid-a", "uid-b"]);
+    assert.deepEqual(received[0], [
+      { xpGained: 100, xp: 100, previousLevel: 1, level: 2, coinsAwarded: 50 },
+    ]);
+    assert.deepEqual(received[1], [
+      { xpGained: 40, xp: 40, previousLevel: 1, level: 1, coinsAwarded: 0 },
+    ]);
+  });
+
   it("counts bot stakes: a human with a bot partner still wins half of a full pot", async () => {
     const { room } = await startGame(["solo"]);
     finish(room, "A");

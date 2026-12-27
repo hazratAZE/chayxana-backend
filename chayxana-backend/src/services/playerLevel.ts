@@ -11,6 +11,22 @@ export const GAME_XP: Readonly<Record<GameOutcome, number>> = {
 const FIRST_LEVEL_XP = 100;
 const LEVEL_XP_STEP = 50;
 
+/** Səviyyə mükafatı; hər 10-cu səviyyədə adi mükafatın əvəzinə böyüyü verilir. */
+export const LEVEL_REWARD_COINS = 50;
+export const MILESTONE_REWARD_COINS = 250;
+const MILESTONE_LEVELS = 10;
+
+/** previousLevel-dən sonra çatılan bütün səviyyələrin mükafatı. */
+export function levelRewardCoins(previousLevel: number, level: number): number {
+  let coins = 0;
+  for (let reached = previousLevel + 1; reached <= level; reached++) {
+    coins += reached % MILESTONE_LEVELS === 0
+      ? MILESTONE_REWARD_COINS
+      : LEVEL_REWARD_COINS;
+  }
+  return coins;
+}
+
 export interface PlayerLevel {
   level: number;
   /** Bu səviyyədə toplanmış XP. */

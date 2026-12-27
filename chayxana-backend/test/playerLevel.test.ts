@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "mocha";
 import {
   levelForXp,
+  levelRewardCoins,
   xpForGame,
   xpFromPastGames,
   xpToReachLevel,
@@ -33,6 +34,14 @@ describe("player level", () => {
       assert.equal(levelForXp(start).level, level);
       assert.equal(levelForXp(start - 1).level, level - 1);
     }
+  });
+
+  it("rewards every level once, and every tenth with more", () => {
+    assert.equal(levelRewardCoins(4, 4), 0);
+    assert.equal(levelRewardCoins(1, 2), 50);
+    assert.equal(levelRewardCoins(9, 10), 250);
+    assert.equal(levelRewardCoins(10, 11), 50);
+    assert.equal(levelRewardCoins(8, 11), 350);
   });
 
   it("rejects impossible XP", () => {

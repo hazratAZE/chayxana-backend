@@ -20,7 +20,7 @@ import {
 } from "../games/domino/domino365/Domino365Game.js";
 import { getDomino365LayoutOrder } from "../games/domino/domino365/Domino365Board.js";
 import { chooseDomino365BotMove } from "../games/domino/domino365/Domino365BotStrategy.js";
-import { recordDomino365CompletedGame } from "../services/domino365Stats.js";
+import { recordDomino365CompletedGame, type Domino365PlayerProgress } from "../services/domino365Stats.js";
 import {
   getStakeLedger,
   INSUFFICIENT_BALANCE,
@@ -76,6 +76,8 @@ export class Domino365Room extends Room<{
   private statsRecordingStarted = false;
   // XP hesabı üçün: sonradan çıxanlar da sayılır.
   private realPlayersAtStart = 0;
+  // Testlər Firestore əvəzinə öz funksiyasını verir.
+  private recordCompletedGame = recordDomino365CompletedGame;
   private botFillEpoch = 0;
   private autoBotIdSequence = 0;
   private turnEpoch = 0;
@@ -1082,6 +1084,15 @@ export class Domino365Room extends Room<{
     }
   }
 
+  /** Hər oyunçuya yalnız öz XP-sini və səviyyə mükafatını göndərir. */
+  private sendProgress(progress: Domino365PlayerProgress[]): void {
+    for (const { uid, ...own } of progress) {
+      this.clients
+        .find((client) => this.playerUids.get(client.sessionId) === uid)
+        ?.send("player_progress", own);
+    }
+  }
+
   private async persistCompletedGameStats(): Promise<void> {
     if (this.roomName !== DOMINO365_ROOM_TYPE || this.statsRecordingStarted ||
         !this.game?.roundResult?.sessionEnded) return;
@@ -1096,7 +1107,7 @@ export class Domino365Room extends Room<{
 
     for (let attempt = 1; attempt <= 3; attempt++) {
       try {
-        const result = await recordDomino365CompletedGame({
+        const result = await this.recordCompletedGame({
           gameId: this.roomId,
           winnerTeamId: completedGame.roundResult.sessionWinnerTeamId,
           scores: completedGame.scores,
@@ -1107,6 +1118,7 @@ export class Domino365Room extends Room<{
         console.log(
           `[Domino365 ${this.roomId}] profile stats persisted=${result.recorded} players=${result.playersRecorded}`,
         );
+        this.sendProgress(result.progress);
         return;
       } catch (error) {
         if (attempt === 3) {

@@ -338,6 +338,13 @@ Raund hər hansı səbəbdən bitdikdə (daşlar qurtardıqda və ya bloklandıq
   - `"blocked_tie"`: Oyun bloklandı və hər iki komandanın qalan daş xalı bərabər oldu (bonus verilmir).
   - `"endgame_no_bonus"`: Oyun 300+ rejimindədir (əl sonu heç kimə əl xalı bonusu verilmir).
 
+#### `player_progress`
+Oyun yadda saxlanandan sonra (`game_finished`-dən dərhal sonra) hər oyunçuya **yalnız öz** nəticəsi göndərilir.
+```json
+{ "xpGained": 100, "xp": 720, "previousLevel": 4, "level": 5, "coinsAwarded": 50 }
+```
+- `coinsAwarded`: yeni səviyyənin mükafatı (50, hər 10-cu səviyyədə 250); səviyyə artmayıbsa `0`. Məbləğ artıq cüzdana yazılıb (`reason: "level_reward"`).
+
 #### `game_finished` (`Domino365Room.ts:571-575`)
 Komandalardan biri 365 xala çatdıqda və oyun yekunlaşdıqda yayımlanır.
 ```json

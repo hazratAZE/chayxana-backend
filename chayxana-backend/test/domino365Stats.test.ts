@@ -30,6 +30,7 @@ class MemoryFirestore {
       get(reference: Reference): Promise<Snapshot>;
       create(reference: Reference, data: Record<string, unknown>): void;
       set(reference: Reference, data: Record<string, unknown>): void;
+      update(reference: Reference, data: Record<string, unknown>): void;
     }) => Promise<T>,
   ): Promise<T> {
     let release!: () => void;
@@ -37,24 +38,28 @@ class MemoryFirestore {
     this.tail = new Promise<void>((resolve) => (release = resolve));
     await previous;
     const writes: Array<{
-      kind: "create" | "set";
+      kind: "create" | "set" | "update";
       reference: Reference;
       data: Record<string, unknown>;
     }> = [];
     try {
       const result = await callback({
         get: async (reference) => {
+          assert.equal(writes.length, 0, "Firestore demands all reads before the first write");
           const data = this.documents.get(reference.path);
           return { exists: data !== undefined, data: () => data };
         },
         create: (reference, data) => writes.push({ kind: "create", reference, data }),
         set: (reference, data) => writes.push({ kind: "set", reference, data }),
+        update: (reference, data) => writes.push({ kind: "update", reference, data }),
       });
       for (const write of writes) {
         if (write.kind === "create" && this.documents.has(write.reference.path)) {
           throw new Error(`Document already exists: ${write.reference.path}`);
         }
-        this.documents.set(write.reference.path, write.data);
+        const old = write.kind === "update" ? this.documents.get(write.reference.path) : {};
+        if (!old) throw new Error(`Missing document: ${write.reference.path}`);
+        this.documents.set(write.reference.path, { ...old, ...write.data });
       }
       return result;
     } finally {
@@ -90,8 +95,8 @@ describe("Domino 365 profile statistics", () => {
       recorded: true,
       playersRecorded: 2,
       progress: [
-        { uid: "alice", xpGained: 100, xp: 100, previousLevel: 1, level: 2 },
-        { uid: "bob", xpGained: 40, xp: 40, previousLevel: 1, level: 1 },
+        { uid: "alice", xpGained: 100, xp: 100, previousLevel: 1, level: 2, coinsAwarded: 0 },
+        { uid: "bob", xpGained: 40, xp: 40, previousLevel: 1, level: 1, coinsAwarded: 0 },
       ],
     });
     assert.deepEqual(firestore.documents.get("domino365Stats/alice"), {
@@ -144,11 +149,53 @@ describe("Domino 365 profile statistics", () => {
     const first = await recordDomino365CompletedGame(completedGame("one"), firestore);
     // 5 * 100 + 3 * 40 = 620 is level 4; the win brings 720, level 5.
     assert.deepEqual(first.progress[0], {
-      uid: "alice", xpGained: 100, xp: 720, previousLevel: 4, level: 5,
+      uid: "alice", xpGained: 100, xp: 720, previousLevel: 4, level: 5, coinsAwarded: 0,
     });
     const second = await recordDomino365CompletedGame(completedGame("two"), firestore);
     assert.equal(second.progress[0].xp, 820);
     assert.equal(firestore.documents.get("domino365Stats/alice")?.level, 5);
+  });
+
+  it("pays the reward of a new level once, together with the result", async () => {
+    const firestore = new MemoryFirestore();
+    firestore.documents.set("domino365Stats/alice", { xp: 2_650, wins: 40, losses: 0, draws: 0 });
+    firestore.documents.set("wallets/alice", { coins: 30, diamonds: 7 });
+    firestore.documents.set("wallets/bob", { coins: 5, diamonds: 0 });
+
+    const results = await Promise.all([1, 2].map(() =>
+      recordDomino365CompletedGame(completedGame(), firestore, () => "server-time")));
+
+    const [alice, bob] = results.find((result) => result.recorded)!.progress;
+    assert.deepEqual([alice.previousLevel, alice.level, alice.coinsAwarded], [9, 10, 250]);
+    assert.equal(bob.coinsAwarded, 0);
+    assert.deepEqual(firestore.documents.get("wallets/alice"), {
+      coins: 280, diamonds: 7, updatedAt: "server-time",
+    });
+    assert.deepEqual(firestore.documents.get("wallets/bob"), { coins: 5, diamonds: 0 });
+    assert.deepEqual(
+      firestore.documents.get("wallets/alice/transactions/level-reward-room-123"),
+      {
+        type: "credit", currency: "coins", amount: 250,
+        reason: "level_reward", level: 10, createdAt: "server-time",
+      },
+    );
+  });
+
+  it("pays nothing for the levels of past games", async () => {
+    const firestore = new MemoryFirestore();
+    firestore.documents.set("domino365Stats/alice", { wins: 20, losses: 10, draws: 0 });
+    firestore.documents.set("wallets/alice", { coins: 30, diamonds: 0 });
+    const { progress } = await recordDomino365CompletedGame(completedGame(), firestore);
+    assert.deepEqual([progress[0].previousLevel, progress[0].level], [9, 9]);
+    assert.equal(firestore.documents.get("wallets/alice")?.coins, 30);
+  });
+
+  it("still saves the game when the wallet is broken", async () => {
+    const firestore = new MemoryFirestore();
+    firestore.documents.set("wallets/alice", { coins: "many" });
+    const { progress } = await recordDomino365CompletedGame(completedGame(), firestore);
+    assert.deepEqual([progress[0].level, progress[0].coinsAwarded], [2, 0]);
+    assert.equal(firestore.documents.get("domino365Stats/alice")?.xp, 100);
   });
 
   it("halves the XP against bots, but not after the others have left", async () => {

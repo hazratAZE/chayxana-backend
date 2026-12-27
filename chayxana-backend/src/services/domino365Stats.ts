@@ -1,5 +1,10 @@
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
-import { levelForXp, xpForGame, xpFromPastGames } from "./playerLevel.js";
+import {
+  levelForXp,
+  levelRewardCoins,
+  xpForGame,
+  xpFromPastGames,
+} from "./playerLevel.js";
 
 export type Domino365StatsTeam = "A" | "B";
 export type Domino365StatsOutcome = "win" | "loss" | "draw";
@@ -26,6 +31,8 @@ export interface Domino365PlayerProgress {
   xp: number;
   previousLevel: number;
   level: number;
+  /** The reward for the levels reached; 0 when the wallet cannot be credited. */
+  coinsAwarded: number;
 }
 
 export interface Domino365RecordResult {
@@ -48,6 +55,7 @@ interface StatsTransaction {
   get(reference: StatsDocumentReference): Promise<StatsSnapshot>;
   create(reference: StatsDocumentReference, data: Record<string, unknown>): void;
   set(reference: StatsDocumentReference, data: Record<string, unknown>): void;
+  update(reference: StatsDocumentReference, data: Record<string, unknown>): void;
 }
 
 interface StatsDatabase {
@@ -124,6 +132,41 @@ export async function recordDomino365CompletedGame(
     const statsSnapshots = await Promise.all(
       playerRefs.map(({ statsRef }) => transaction.get(statsRef)),
     );
+    const results = await Promise.all(
+      playerRefs.map(async ({ participant, statsRef }, index) => {
+        const oldData = statsSnapshots[index].data();
+        const previous = {
+          gamesPlayed: safeCount(oldData, "gamesPlayed"),
+          wins: safeCount(oldData, "wins"),
+          losses: safeCount(oldData, "losses"),
+          draws: safeCount(oldData, "draws"),
+          totalRounds: safeCount(oldData, "totalRounds"),
+        };
+        const outcome = outcomeFor(participant, game.winnerTeamId);
+        // Players from before the levels start with the XP of their past
+        // games. That is their previous level, so it brings no reward.
+        const previousXp = typeof oldData?.xp === "number"
+          ? safeCount(oldData, "xp")
+          : xpFromPastGames(previous);
+        const xpGained = xpForGame(outcome, game.realPlayersAtStart);
+        const xp = previousXp + xpGained;
+        const previousLevel = levelForXp(previousXp).level;
+        const level = levelForXp(xp).level;
+
+        const reward = levelRewardCoins(previousLevel, level);
+        const walletRef = firestore.collection("wallets").doc(participant.uid);
+        const coins = reward > 0
+          ? (await transaction.get(walletRef)).data()?.coins
+          : undefined;
+        // A missing or broken wallet must not cost the player the game result.
+        const canCredit = typeof coins === "number" &&
+          Number.isSafeInteger(coins) && coins >= 0;
+        return {
+          participant, statsRef, previous, outcome, xpGained, xp, previousLevel, level,
+          credit: canCredit ? { walletRef, coins: coins as number, reward } : null,
+        };
+      }),
+    );
 
     const timestamp = serverTimestamp();
     transaction.create(idempotencyRef, {
@@ -135,27 +178,8 @@ export async function recordDomino365CompletedGame(
       completedAt: timestamp,
     });
 
-    return playerRefs.map(({ participant, statsRef }, index) => {
-      const oldData = statsSnapshots[index].data();
-      const previous = {
-        gamesPlayed: safeCount(oldData, "gamesPlayed"),
-        wins: safeCount(oldData, "wins"),
-        losses: safeCount(oldData, "losses"),
-        draws: safeCount(oldData, "draws"),
-        totalRounds: safeCount(oldData, "totalRounds"),
-      };
-      const outcome = outcomeFor(participant, game.winnerTeamId);
-      const ownScore = game.scores[participant.teamId];
-      const opponentScore = game.scores[participant.teamId === "A" ? "B" : "A"];
-      // Players from before the levels start with the XP of their past games.
-      const previousXp = typeof oldData?.xp === "number"
-        ? safeCount(oldData, "xp")
-        : xpFromPastGames(previous);
-      const xpGained = xpForGame(outcome, game.realPlayersAtStart);
-      const xp = previousXp + xpGained;
-      const level = levelForXp(xp).level;
-      const matchRef = statsRef.collection("matches").doc(game.gameId);
-
+    return results.map((result) => {
+      const { participant, statsRef, previous, outcome, credit } = result;
       transaction.set(statsRef, {
         uid: participant.uid,
         gamesPlayed: previous.gamesPlayed + 1,
@@ -163,26 +187,44 @@ export async function recordDomino365CompletedGame(
         losses: previous.losses + (outcome === "loss" ? 1 : 0),
         draws: previous.draws + (outcome === "draw" ? 1 : 0),
         totalRounds: previous.totalRounds + game.roundsPlayed,
-        xp,
-        level,
+        xp: result.xp,
+        level: result.level,
         updatedAt: timestamp,
       });
-      transaction.create(matchRef, {
+      transaction.create(statsRef.collection("matches").doc(game.gameId), {
         gameId: game.gameId,
         outcome,
         teamId: participant.teamId,
-        teamScore: ownScore,
-        opponentScore,
+        teamScore: game.scores[participant.teamId],
+        opponentScore: game.scores[participant.teamId === "A" ? "B" : "A"],
         roundsPlayed: game.roundsPlayed,
-        xpGained,
+        xpGained: result.xpGained,
         completedAt: timestamp,
       });
+      if (credit) {
+        transaction.update(credit.walletRef, {
+          coins: credit.coins + credit.reward,
+          updatedAt: timestamp,
+        });
+        transaction.create(
+          credit.walletRef.collection("transactions").doc(`level-reward-${game.gameId}`),
+          {
+            type: "credit",
+            currency: "coins",
+            amount: credit.reward,
+            reason: "level_reward",
+            level: result.level,
+            createdAt: timestamp,
+          },
+        );
+      }
       return {
         uid: participant.uid,
-        xpGained,
-        xp,
-        previousLevel: levelForXp(previousXp).level,
-        level,
+        xpGained: result.xpGained,
+        xp: result.xp,
+        previousLevel: result.previousLevel,
+        level: result.level,
+        coinsAwarded: credit?.reward ?? 0,
       };
     });
   });

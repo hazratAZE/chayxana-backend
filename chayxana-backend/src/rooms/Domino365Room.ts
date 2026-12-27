@@ -74,6 +74,8 @@ export class Domino365Room extends Room<{
   private isDisposed = false;
   private readonly botFillIntervalMs = 5000;
   private statsRecordingStarted = false;
+  // XP hesabı üçün: sonradan çıxanlar da sayılır.
+  private realPlayersAtStart = 0;
   private botFillEpoch = 0;
   private autoBotIdSequence = 0;
   private turnEpoch = 0;
@@ -873,6 +875,7 @@ export class Domino365Room extends Room<{
     }));
 
     this.game = createDomino365Game(playerSetup);
+    this.realPlayersAtStart = this.state.players.filter((player) => !player.isBot).length;
     this.releaseAllInvites();
 
     // Növbəti raund üçün hər oyunçu yenidən hazır olduğunu bildirməlidir.
@@ -1099,6 +1102,7 @@ export class Domino365Room extends Room<{
           scores: completedGame.scores,
           roundsPlayed: completedGame.roundNumber,
           participants,
+          realPlayersAtStart: this.realPlayersAtStart,
         });
         console.log(
           `[Domino365 ${this.roomId}] profile stats persisted=${result.recorded} players=${result.playersRecorded}`,

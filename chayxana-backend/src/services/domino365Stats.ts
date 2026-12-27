@@ -1,4 +1,5 @@
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
+import { levelForXp, xpForGame, xpFromPastGames } from "./playerLevel.js";
 
 export type Domino365StatsTeam = "A" | "B";
 export type Domino365StatsOutcome = "win" | "loss" | "draw";
@@ -14,6 +15,24 @@ export interface Domino365CompletedGame {
   scores: { A: number; B: number };
   roundsPlayed: number;
   participants: Domino365StatsParticipant[];
+  /** Real players at the start; those who left are no participants any more. */
+  realPlayersAtStart: number;
+}
+
+/** What a game has changed for one player. */
+export interface Domino365PlayerProgress {
+  uid: string;
+  xpGained: number;
+  xp: number;
+  previousLevel: number;
+  level: number;
+}
+
+export interface Domino365RecordResult {
+  recorded: boolean;
+  playersRecorded: number;
+  /** Empty when the game had already been recorded. */
+  progress: Domino365PlayerProgress[];
 }
 
 interface StatsSnapshot {
@@ -59,7 +78,7 @@ export async function recordDomino365CompletedGame(
   game: Domino365CompletedGame,
   database: StatsDatabase = getFirestore() as unknown as StatsDatabase,
   serverTimestamp: () => unknown = () => FieldValue.serverTimestamp(),
-): Promise<{ recorded: boolean; playersRecorded: number }> {
+): Promise<Domino365RecordResult> {
   if (!game.gameId || game.gameId.trim().length === 0) {
     throw new Error("A completed Domino 365 game ID is required");
   }
@@ -67,6 +86,10 @@ export async function recordDomino365CompletedGame(
       !Number.isSafeInteger(game.scores.B) || game.scores.B < 0 ||
       !Number.isSafeInteger(game.roundsPlayed) || game.roundsPlayed < 1) {
     throw new Error("Invalid Domino 365 completed game totals");
+  }
+  if (!Number.isSafeInteger(game.realPlayersAtStart) ||
+      game.realPlayersAtStart < game.participants.length) {
+    throw new Error("Invalid number of real Domino 365 players");
   }
 
   const uniqueParticipants = new Map<string, Domino365StatsParticipant>();
@@ -84,7 +107,7 @@ export async function recordDomino365CompletedGame(
   }
 
   const participants = [...uniqueParticipants.values()];
-  if (participants.length === 0) return { recorded: false, playersRecorded: 0 };
+  if (participants.length === 0) return { recorded: false, playersRecorded: 0, progress: [] };
 
   const firestore = database;
   const idempotencyRef = firestore.collection("domino365GameResults").doc(game.gameId);
@@ -93,9 +116,9 @@ export async function recordDomino365CompletedGame(
     statsRef: firestore.collection("domino365Stats").doc(participant.uid),
   }));
 
-  const recorded = await firestore.runTransaction(async (transaction) => {
+  const progress = await firestore.runTransaction(async (transaction) => {
     const idempotencySnapshot = await transaction.get(idempotencyRef);
-    if (idempotencySnapshot.exists) return false;
+    if (idempotencySnapshot.exists) return null;
 
     // All transaction reads are performed before any write.
     const statsSnapshots = await Promise.all(
@@ -112,7 +135,7 @@ export async function recordDomino365CompletedGame(
       completedAt: timestamp,
     });
 
-    playerRefs.forEach(({ participant, statsRef }, index) => {
+    return playerRefs.map(({ participant, statsRef }, index) => {
       const oldData = statsSnapshots[index].data();
       const previous = {
         gamesPlayed: safeCount(oldData, "gamesPlayed"),
@@ -124,6 +147,13 @@ export async function recordDomino365CompletedGame(
       const outcome = outcomeFor(participant, game.winnerTeamId);
       const ownScore = game.scores[participant.teamId];
       const opponentScore = game.scores[participant.teamId === "A" ? "B" : "A"];
+      // Players from before the levels start with the XP of their past games.
+      const previousXp = typeof oldData?.xp === "number"
+        ? safeCount(oldData, "xp")
+        : xpFromPastGames(previous);
+      const xpGained = xpForGame(outcome, game.realPlayersAtStart);
+      const xp = previousXp + xpGained;
+      const level = levelForXp(xp).level;
       const matchRef = statsRef.collection("matches").doc(game.gameId);
 
       transaction.set(statsRef, {
@@ -133,6 +163,8 @@ export async function recordDomino365CompletedGame(
         losses: previous.losses + (outcome === "loss" ? 1 : 0),
         draws: previous.draws + (outcome === "draw" ? 1 : 0),
         totalRounds: previous.totalRounds + game.roundsPlayed,
+        xp,
+        level,
         updatedAt: timestamp,
       });
       transaction.create(matchRef, {
@@ -142,11 +174,22 @@ export async function recordDomino365CompletedGame(
         teamScore: ownScore,
         opponentScore,
         roundsPlayed: game.roundsPlayed,
+        xpGained,
         completedAt: timestamp,
       });
+      return {
+        uid: participant.uid,
+        xpGained,
+        xp,
+        previousLevel: levelForXp(previousXp).level,
+        level,
+      };
     });
-    return true;
   });
 
-  return { recorded, playersRecorded: recorded ? participants.length : 0 };
+  return {
+    recorded: progress !== null,
+    playersRecorded: progress?.length ?? 0,
+    progress: progress ?? [],
+  };
 }

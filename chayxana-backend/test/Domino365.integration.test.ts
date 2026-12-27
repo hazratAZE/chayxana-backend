@@ -271,6 +271,14 @@ describe("Domino 365 Real Multiplayer Integration Tests", () => {
     }
   });
 
+  it("a player who gives up does not halve the XP of the others", async () => {
+    const { room, clients } = await createFourPlayers();
+    await clients[1].leave();
+    await waitForCondition(() => room.state.players[1].isBot);
+    assert.strictEqual((room as any).realPlayersAtStart, 4);
+    for (const client of [clients[0], clients[2], clients[3]]) await client.leave();
+  });
+
   it("should handle disconnect and successful reconnection seamlessly", async () => {
     const { room, clients } = await createFourPlayers();
 

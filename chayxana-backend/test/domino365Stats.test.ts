@@ -73,6 +73,7 @@ function completedGame(gameId = "room-123"): Domino365CompletedGame {
       { uid: "alice", teamId: "A" },
       { uid: "bob", teamId: "B" },
     ],
+    realPlayersAtStart: 2,
   };
 }
 
@@ -85,7 +86,14 @@ describe("Domino 365 profile statistics", () => {
       () => new Date("2026-01-01T00:00:00.000Z"),
     );
 
-    assert.deepEqual(result, { recorded: true, playersRecorded: 2 });
+    assert.deepEqual(result, {
+      recorded: true,
+      playersRecorded: 2,
+      progress: [
+        { uid: "alice", xpGained: 100, xp: 100, previousLevel: 1, level: 2 },
+        { uid: "bob", xpGained: 40, xp: 40, previousLevel: 1, level: 1 },
+      ],
+    });
     assert.deepEqual(firestore.documents.get("domino365Stats/alice"), {
       uid: "alice",
       gamesPlayed: 1,
@@ -93,6 +101,8 @@ describe("Domino 365 profile statistics", () => {
       losses: 0,
       draws: 0,
       totalRounds: 7,
+      xp: 100,
+      level: 2,
       updatedAt: new Date("2026-01-01T00:00:00.000Z"),
     });
     assert.equal(
@@ -117,9 +127,47 @@ describe("Domino 365 profile statistics", () => {
     assert.equal(results.filter((result) => result.recorded).length, 1);
     assert.equal(firestore.documents.get("domino365Stats/alice")?.gamesPlayed, 1);
     assert.equal(firestore.documents.get("domino365Stats/alice")?.wins, 1);
+    assert.equal(firestore.documents.get("domino365Stats/alice")?.xp, 100);
+    assert.deepEqual(results.map((result) => result.progress.length).sort(), [0, 2]);
     assert.equal(
       firestore.documents.get("domino365Stats/alice/matches/room-123")?.gameId,
       "room-123",
+    );
+  });
+
+  it("starts earlier players with the XP of their past games, only once", async () => {
+    const firestore = new MemoryFirestore();
+    firestore.documents.set("domino365Stats/alice", {
+      uid: "alice", gamesPlayed: 8, wins: 5, losses: 3, draws: 0, totalRounds: 40,
+    });
+
+    const first = await recordDomino365CompletedGame(completedGame("one"), firestore);
+    // 5 * 100 + 3 * 40 = 620 is level 4; the win brings 720, level 5.
+    assert.deepEqual(first.progress[0], {
+      uid: "alice", xpGained: 100, xp: 720, previousLevel: 4, level: 5,
+    });
+    const second = await recordDomino365CompletedGame(completedGame("two"), firestore);
+    assert.equal(second.progress[0].xp, 820);
+    assert.equal(firestore.documents.get("domino365Stats/alice")?.level, 5);
+  });
+
+  it("halves the XP against bots, but not after the others have left", async () => {
+    const alone = { ...completedGame(), participants: [{ uid: "alice", teamId: "A" as const }] };
+
+    const bots = await recordDomino365CompletedGame(
+      { ...alone, realPlayersAtStart: 1 }, new MemoryFirestore(),
+    );
+    assert.equal(bots.progress[0].xpGained, 50);
+
+    const firestore = new MemoryFirestore();
+    const left = await recordDomino365CompletedGame({ ...alone, realPlayersAtStart: 3 }, firestore);
+    assert.equal(left.progress[0].xpGained, 100);
+    assert.equal(
+      firestore.documents.get("domino365Stats/alice/matches/room-123")?.xpGained,
+      100,
+    );
+    await assert.rejects(
+      recordDomino365CompletedGame({ ...completedGame(), realPlayersAtStart: 1 }, firestore),
     );
   });
 
@@ -129,7 +177,7 @@ describe("Domino 365 profile statistics", () => {
 
     const result = await recordDomino365CompletedGame(game, firestore);
 
-    assert.deepEqual(result, { recorded: false, playersRecorded: 0 });
+    assert.deepEqual(result, { recorded: false, playersRecorded: 0, progress: [] });
     assert.equal(firestore.documents.size, 0);
   });
 });

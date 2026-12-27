@@ -262,6 +262,15 @@ describe("Domino 365 automatic bot fill", () => {
     clock.restore();
   });
 
+  it("counts only the real players of a game filled up with bots", async () => {
+    const { room, clock } = await setup();
+    const client = await colyseus.connectTo(room, { name: "Human" });
+    await fill(room, clock, client);
+    assert.strictEqual((room as any).realPlayersAtStart, 1);
+    clock.restore();
+    await client.leave();
+  });
+
   it("clears pending fill and bot-turn timers on disposal", async () => {
     const { room, clock } = await setup();
     const client = await colyseus.connectTo(room, { name: "Human" });

@@ -39,6 +39,7 @@ import {
   type Domino365ListingMetadata,
   type InviteSeatResult,
 } from "./Domino365RoomListing.js";
+import { pickBotAvatar } from "./botAvatar.js";
 import { getBotMoveDelayMs, SHUFFLE_ANIMATION_MS } from "./botMoveDelay.js";
 
 function maskUid(uid: string | undefined): string {
@@ -696,6 +697,7 @@ export class Domino365Room extends Room<{
     player.isBot = true;
     // Artıq bot sayılır, ona görə öz köhnə səviyyəsi ortalamaya düşmür.
     player.level = this.nextBotLevel();
+    player.avatar = this.nextBotAvatar();
     player.ready = true;
     player.connected = true;
 
@@ -748,6 +750,7 @@ export class Domino365Room extends Room<{
         connected: roomPlayer.connected,
         ready: roomPlayer.ready,
         level: roomPlayer.level,
+        avatar: roomPlayer.avatar,
       })),
       playerCount: this.state.players.length,
       // Geri sayım getmirsə null. Saat fərqinə görə vaxt yox, qalan müddət göndərilir.
@@ -1232,6 +1235,7 @@ export class Domino365Room extends Room<{
       bot.connected = true;
       bot.handCount = 7;
       bot.level = this.nextBotLevel();
+      bot.avatar = this.nextBotAvatar();
       this.state.players.push(bot);
     }
     this.broadcastWaitingRoomUpdated();
@@ -1267,6 +1271,10 @@ export class Domino365Room extends Room<{
     } catch (error) {
       console.error(`[Domino365 ${this.roomId}] loading a level failed:`, error);
     }
+  }
+
+  private nextBotAvatar(): string {
+    return pickBotAvatar(this.state.players.map((player) => player.avatar));
   }
 
   private nextBotLevel(): number {
@@ -1313,6 +1321,7 @@ export class Domino365Room extends Room<{
     bot.connected = true;
     bot.handCount = 7;
     bot.level = this.nextBotLevel();
+    bot.avatar = this.nextBotAvatar();
     this.state.players.push(bot);
     this.autoDispose = false;
 

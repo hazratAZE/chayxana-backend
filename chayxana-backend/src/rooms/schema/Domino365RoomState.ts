@@ -13,6 +13,8 @@ export const Domino365RoomPlayer = schema({
   handCount: t.number().default(7),
   /** 0: hələ yüklənməyib. */
   level: t.number().default(0),
+  /** Yalnız botlarda: gerçək oyunçunun avatarı profilindən oxunur. */
+  avatar: t.string().default(""),
 });
 
 export type Domino365RoomPlayer =

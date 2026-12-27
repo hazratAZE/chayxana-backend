@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import type { ColyseusTestServer } from "@colyseus/testing";
 import { Domino365RoomState } from "../src/rooms/schema/Domino365RoomState.js";
+import { BOT_AVATARS } from "../src/rooms/botAvatar.js";
 import { setStakeLedger } from "../src/services/roomStakes.js";
 import {
   getTestServer,
@@ -122,6 +123,11 @@ describe("Domino 365 room stakes", () => {
     for (const bot of [...clients[0].state.players].slice(1)) {
       assert.ok(bot.level >= 9 && bot.level <= 15, `level ${bot.level}`);
     }
+    // Every bot has a picture of its own; those of players come from the profile.
+    const avatars = [...clients[0].state.players].map((player: any) => player.avatar);
+    assert.equal(avatars[0], "");
+    assert.equal(new Set(avatars.slice(1)).size, 3);
+    assert.ok(avatars.slice(1).every((avatar) => BOT_AVATARS.includes(avatar)));
   });
 
   it("a bot does not keep the level of the player it replaces", async () => {
@@ -132,6 +138,7 @@ describe("Domino 365 room stakes", () => {
     await clients[1].leave();
     await waitFor(() => room.state.players[1].isBot);
     assert.ok(room.state.players[1].level <= 8);
+    assert.ok(BOT_AVATARS.includes(room.state.players[1].avatar));
   });
 
   it("sends every player only the own XP once the game is saved", async () => {

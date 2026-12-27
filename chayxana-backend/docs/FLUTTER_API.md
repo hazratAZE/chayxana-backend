@@ -89,6 +89,7 @@ Colyseus State serverdən bütün oyunçulara avtomatik sinxronlaşdırılır (s
 | `connected` | `boolean` | Oyunçunun internet bağlantısının aktiv olub-olmaması (`false` = disconnect olub) |
 | `handCount` | `number` | Oyunçunun əlində qalan daşların sayı (digər oyunçular yalnız sayı görür) |
 | `level` | `number` | Oyunçunun səviyyəsi (botlarda da var). `0`: hələ yüklənməyib |
+| `avatar` | `string` | Botun emoji avatarı. Gerçək oyunçuda boşdur: onun avatarı `uid` ilə profildən oxunur |
 
 #### `Domino365PublicTile`
 | Sahə | Tip | İzah |

@@ -18,7 +18,7 @@ import {
 import type { Domino365GameState } from "../../src/games/domino/domino365/Domino365Game.js";
 
 import type { DominoTile } from "../../src/games/domino/shared/DominoTile.js";
-import { createDominoSet } from "../../src/games/domino/shared/DominoSet.js";
+import { createDominoSet, isBalancedDominoHand } from "../../src/games/domino/shared/DominoSet.js";
 import { settleDomino365Round, type Domino365RoundEndReason } from "../../src/games/domino/domino365/Domino365RoundManager.js";
 import { chooseDomino365BotMove } from "../../src/games/domino/domino365/Domino365BotStrategy.js";
 
@@ -68,6 +68,17 @@ function assertCompleteDominoInventory(game: Domino365GameState): void {
 }
 
 describe("Domino365Game", () => {
+  it("deals balanced hands in the first and in every later round", () => {
+    for (let index = 0; index < 1_000; index++) {
+      const first = createDomino365Game(setup);
+      const next = startNextDomino365Round(makeRoundEnded(first));
+      for (const game of [first, next]) {
+        assertCompleteDominoInventory(game);
+        assert.ok(game.players.every((player) => isBalancedDominoHand(player.hand)));
+      }
+    }
+  });
+
   it("should create a game and deal 7 tiles to each player", () => {
     const game = createDomino365Game(setup, () => 0);
 

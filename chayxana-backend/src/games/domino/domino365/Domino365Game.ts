@@ -19,9 +19,7 @@ import {
 } from "./Domino365RoundManager.js";
 
 import {
-  createDominoSet,
-  shuffleDominoSet,
-  dealDominoTiles,
+  dealBalancedDominoHands,
 } from "../shared/DominoSet.js";
 
 import type { DominoTile } from "../shared/DominoTile.js";
@@ -91,16 +89,14 @@ export function createDomino365Game(
 ): Domino365GameState {
   validatePlayerSetup(playerSetup);
 
-  const shuffledTiles = shuffleDominoSet(createDominoSet(), random);
-
-  const deal = dealDominoTiles(shuffledTiles, 4, 7);
+  const hands = dealBalancedDominoHands(random);
 
   const players: Domino365GamePlayer[] = playerSetup.map(
     (player, index) => ({
       playerId: player.playerId,
       teamId: player.teamId,
       seatIndex: player.seatIndex ?? index,
-      hand: deal.hands[index],
+      hand: hands[index],
     })
   );
 
@@ -405,16 +401,14 @@ export function startNextDomino365Round(
     throw new Error("Round result is required to start the next round");
   }
 
-  const shuffledTiles = shuffleDominoSet(createDominoSet(), random);
-
-  const deal = dealDominoTiles(shuffledTiles, 4, 7);
+  const hands = dealBalancedDominoHands(random);
 
   const nextPlayers: Domino365GamePlayer[] =
     game.players.map((player, index) => ({
       playerId: player.playerId,
       teamId: player.teamId,
       seatIndex: player.seatIndex,
-      hand: deal.hands[index],
+      hand: hands[index],
     }));
   const firstPlayer = selectNextRoundStarter(game, nextPlayers);
   const nextFirstPlayerIndex = nextPlayers.findIndex(

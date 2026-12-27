@@ -77,3 +77,38 @@ export function dealDominoTiles(
     remaining: tiles.slice(index),
   };
 }
+
+/** Bir əldə eyni rəqəmdən ən çox neçə qoşa olmayan daş ola bilər. */
+export const MAX_SAME_NUMBER_NON_DOUBLES = 4;
+
+/**
+ * Əldə eyni rəqəmdən həddən çox daş yoxdursa true qaytarır: qoşa olmayan ən çox
+ * 4, qoşa ilə birlikdə 5 daş. Beləliklə 6 eyni daş heç vaxt bir əldə olmur.
+ */
+export function isBalancedDominoHand(hand: DominoTile[]): boolean {
+  const counts = new Array<number>(7).fill(0);
+  for (const { left, right } of hand) {
+    if (left === right) continue;
+    counts[left]++;
+    counts[right]++;
+  }
+  return counts.every((count) => count <= MAX_SAME_NUMBER_NON_DOUBLES);
+}
+
+/** Verilmiş təsadüfi mənbə (testlərdə) uyğun paylama vermirsə, ondan imtina edilir. */
+const MAX_CUSTOM_RANDOM_ATTEMPTS = 100;
+
+/**
+ * Dörd oyunçuya 7 daş paylayır. Hansısa əl balanslı deyilsə, bütün daşlar
+ * yenidən qarışdırılır: ayrı-ayrı daşları dəyişmək paylamanı təxmin edilən edərdi.
+ */
+export function dealBalancedDominoHands(random?: () => number): DominoTile[][] {
+  for (let attempt = 1; ; attempt++) {
+    const tiles = shuffleDominoSet(
+      createDominoSet(),
+      attempt <= MAX_CUSTOM_RANDOM_ATTEMPTS ? random : undefined
+    );
+    const { hands } = dealDominoTiles(tiles, 4, 7);
+    if (hands.every(isBalancedDominoHand)) return hands;
+  }
+}

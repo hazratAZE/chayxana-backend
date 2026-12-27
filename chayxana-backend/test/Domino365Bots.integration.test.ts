@@ -159,6 +159,8 @@ describe("Domino 365 bot room", () => {
   });
 
   it("bot passes through the game engine when it has no legal move", async () => {
+    // The next bot must not move before the pass has been checked.
+    process.env.DOMINO365_BOT_MOVE_DELAY_MS = "24000";
     const { room, clients } = await createBotGame();
     const internal = room as any;
     const game = internal.game;
@@ -173,8 +175,10 @@ describe("Domino 365 bot room", () => {
       doubleCandidate: null,
     };
     game.players[2].hand = [{ id: "0-0", left: 0, right: 0 }];
+    // The next player can answer; otherwise that pass would be counted as well.
+    game.players[3].hand = [{ id: "5-6", left: 5, right: 6 }];
     internal.startTurnTimer();
-    await waitFor(() => room.state.consecutivePasses === 1);
+    assert.strictEqual(room.state.consecutivePasses, 1);
     assert.strictEqual(room.state.currentPlayerId, room.state.players[3].playerId);
     for (const client of clients) await client.leave();
   });

@@ -321,6 +321,9 @@ Raund hər hansı səbəbdən bitdikdə (daşlar qurtardıqda və ya bloklandıq
   "scores": { "A": 50, "B": 25 },
   "bonusPoints": { "A": 15, "B": 0 },
   "remainingPips": { "A": 0, "B": 14 },
+  "remainingHands": {
+    "<playerId>": [{ "id": "3-4", "left": 3, "right": 4 }]
+  },
   "bonusReason": "player_finished",
   "endgameMode": false,
   "sessionEnded": false,

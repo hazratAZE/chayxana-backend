@@ -1051,6 +1051,13 @@ export class Domino365Room extends Room<{
       scores: result.scores,
       bonusPoints: result.bonusPoints,
       remainingPips: result.remainingPips,
+      // The round is over, so the hands are no longer secret.
+      remainingHands: Object.fromEntries(
+        this.game.players.map((player) => [
+          player.playerId,
+          player.hand.map(({ id, left, right }) => ({ id, left, right })),
+        ])
+      ),
       bonusReason: result.bonusReason,
       endgameMode: result.endgameMode,
       sessionEnded: result.sessionEnded,

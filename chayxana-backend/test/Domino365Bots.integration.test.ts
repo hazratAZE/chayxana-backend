@@ -378,11 +378,15 @@ describe("Domino 365 bot room", () => {
     const internal = room as any;
     const liveClients: any[] = [...clients];
     const roundEndedCounts = [0, 0];
+    let remainingHands: any;
     let botActions = 0;
     let humanActions = 0;
 
     const observe = (client: any, index: number) => {
-      client.onMessage("round_ended", () => roundEndedCounts[index]++);
+      client.onMessage("round_ended", (event: any) => {
+        roundEndedCounts[index]++;
+        remainingHands = event.remainingHands;
+      });
       client.onMessage("move_played", (event: any) => {
         if (String(event.playerId).startsWith("bot:")) botActions++;
         else humanActions++;
@@ -447,6 +451,10 @@ describe("Domino 365 bot room", () => {
     await waitFor(() => roundEndedCounts[0] === 1 && roundEndedCounts[1] === 1);
     assert.equal(roundEndedCounts[0], 1);
     assert.equal(roundEndedCounts[1], 1);
+    assert.deepEqual(
+      remainingHands,
+      Object.fromEntries(internal.game.players.map((player: any) => [player.playerId, player.hand]))
+    );
     assert.ok(botActions > 0);
 
     const settledScores = { A: room.state.scoreA, B: room.state.scoreB };

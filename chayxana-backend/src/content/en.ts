@@ -15,7 +15,7 @@ export const en: AppContent = {
 
 This data is used to run the features of the app, to protect your account and the state of the game, to prevent fraud and to keep the service reliable. Data processing by Firebase, Google Mobile Ads and other services is subject to their own privacy terms.
 
-The app currently has no self-service function for deleting your account. For requests about your data, contact us through the developer page on the platform where the app is officially published. Never share your password, SMS code or sign-in token.`,
+You can delete your account and your data yourself with "Delete account" in the Profile section. For other requests about your data, contact us through the developer page on the platform where the app is officially published. Never share your password, SMS code or sign-in token.`,
   },
   termsAndPrivacy: {
     title: "Terms and privacy",
@@ -78,7 +78,7 @@ You can turn off friend invitations and system notifications in the Settings. Al
 
 11. Deleting your data
 
-The app currently has no function for deleting your account yourself. For requests about your data, contact us through the developer page on the platform where the app is officially published.
+You can delete your account at any time with "Delete account" in the Profile section. Your profile, balance, statistics, friendships and chats (for the other person as well) are deleted permanently and cannot be recovered. Only game results that do not identify you may remain. For other requests, contact us through the developer page on the platform where the app is officially published.
 
 12. Changes and liability
 

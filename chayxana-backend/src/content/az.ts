@@ -16,7 +16,7 @@ export const az: AppContent = {
 
 Bu məlumatlar tətbiqin funksiyalarını işlətmək, hesabı və oyun vəziyyətini qorumaq, fırıldaqçılığın qarşısını almaq və xidmətin etibarlılığını təmin etmək üçün istifadə olunur. Firebase, Google Mobile Ads və digər xidmətlərin məlumat emalı öz məxfilik şərtlərinə tabedir.
 
-Tətbiqdə hesabı silmək üçün ayrıca özünəxidmət funksiyası hazırda təqdim edilmir. Məlumatlarla bağlı sorğu üçün tətbiqin rəsmi yayımlandığı platformadakı developer səhifəsindən müraciət edin. Heç vaxt şifrənizi, SMS kodunu və ya giriş tokenini paylaşmayın.`,
+Hesabınızı və məlumatlarınızı Profil bölməsində "Hesabı sil" düyməsi ilə özünüz silə bilərsiniz. Məlumatlarla bağlı başqa sorğular üçün tətbiqin rəsmi yayımlandığı platformadakı developer səhifəsindən müraciət edin. Heç vaxt şifrənizi, SMS kodunu və ya giriş tokenini paylaşmayın.`,
   },
   termsAndPrivacy: {
     title: "Qaydalar və məxfilik",
@@ -79,7 +79,7 @@ Dostluq dəvəti və sistem bildirişlərini Ayarlar bölməsindən söndürə b
 
 11. Məlumatların silinməsi
 
-Tətbiqdə hesabı özünüz silmək funksiyası hazırda yoxdur. Məlumatlarınızla bağlı sorğu üçün tətbiqin rəsmi yayımlandığı platformadakı developer səhifəsindən müraciət edin.
+Profil bölməsində "Hesabı sil" düyməsi ilə hesabınızı istənilən vaxt silə bilərsiniz. Profil, balans, statistika, dostluqlar və söhbətlər (qarşı tərəfdə də) həmişəlik silinir və bərpa olunmur. Oyunların yalnız sizi göstərməyən nəticələri qala bilər. Başqa sorğular üçün tətbiqin rəsmi yayımlandığı platformadakı developer səhifəsindən müraciət edin.
 
 12. Dəyişikliklər və məsuliyyət
 

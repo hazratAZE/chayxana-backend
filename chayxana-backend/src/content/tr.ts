@@ -15,7 +15,7 @@ export const tr: AppContent = {
 
 Bu veriler uygulamanın özelliklerini çalıştırmak, hesabı ve oyun durumunu korumak, dolandırıcılığı önlemek ve hizmetin güvenilirliğini sağlamak için kullanılır. Firebase, Google Mobile Ads ve diğer hizmetlerin veri işlemesi kendi gizlilik koşullarına tabidir.
 
-Uygulamada şu anda hesabı kendiniz silebileceğiniz bir özellik yoktur. Verilerinizle ilgili talepler için uygulamanın resmî olarak yayınlandığı platformdaki geliştirici sayfasından bize ulaşın. Şifrenizi, SMS kodunuzu veya giriş anahtarınızı asla paylaşmayın.`,
+Hesabınızı ve verilerinizi Profil bölümündeki "Hesabı sil" düğmesiyle kendiniz silebilirsiniz. Verilerinizle ilgili diğer talepler için uygulamanın resmî olarak yayınlandığı platformdaki geliştirici sayfasından bize ulaşın. Şifrenizi, SMS kodunuzu veya giriş anahtarınızı asla paylaşmayın.`,
   },
   termsAndPrivacy: {
     title: "Kurallar ve gizlilik",
@@ -78,7 +78,7 @@ Arkadaş davetlerini ve sistem bildirimlerini Ayarlar bölümünden kapatabilirs
 
 11. Verilerin silinmesi
 
-Uygulamada şu anda hesabı kendiniz silme özelliği yoktur. Verilerinizle ilgili talepler için uygulamanın resmî olarak yayınlandığı platformdaki geliştirici sayfasından bize ulaşın.
+Profil bölümündeki "Hesabı sil" düğmesiyle hesabınızı istediğiniz zaman silebilirsiniz. Profil, bakiye, istatistikler, arkadaşlıklar ve sohbetler (karşı tarafta da) kalıcı olarak silinir ve geri getirilemez. Yalnızca sizi göstermeyen oyun sonuçları kalabilir. Diğer talepler için uygulamanın resmî olarak yayınlandığı platformdaki geliştirici sayfasından bize ulaşın.
 
 12. Değişiklikler ve sorumluluk
 

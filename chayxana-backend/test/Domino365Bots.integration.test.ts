@@ -91,6 +91,7 @@ describe("Domino 365 bot room", () => {
       production.options.express({
         post: (path: string) => registeredPaths.push(`POST ${path}`),
         get: (path: string) => registeredPaths.push(path),
+        delete: (path: string) => registeredPaths.push(`DELETE ${path}`),
         use: (path: unknown) => {
           if (typeof path === "string") registeredPaths.push(path);
           else globalMiddleware++;
@@ -115,6 +116,8 @@ describe("Domino 365 bot room", () => {
         "POST /api/friends/requests/notify",
         "POST /api/chats/messages/notify",
         "POST /api/games/invites",
+        "/account-deletion",
+        "DELETE /api/account",
       ]);
     } finally {
       if (previousNodeEnv === undefined) delete process.env.NODE_ENV;

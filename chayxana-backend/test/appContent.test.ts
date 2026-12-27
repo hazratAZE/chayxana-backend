@@ -3,6 +3,7 @@ import { once } from "node:events";
 import express from "express";
 import type { Server } from "node:http";
 import { afterEach, describe, it } from "mocha";
+import { APP_CONTENT } from "../src/content/appContent.js";
 import { registerAppContentRoutes } from "../src/routes/appContent.js";
 
 describe("public app content", () => {
@@ -49,5 +50,47 @@ describe("public app content", () => {
     assert.equal(help.title, "Kömək və dəstək");
     assert.match(help.body, /Problem davam edirsə/);
     assert.match(help.body, /yerinə bot oynaya bilər/);
+  });
+
+  it("serves the language of the player, or English while it is missing", async () => {
+    const app = express();
+    registerAppContentRoutes(app);
+    server = app.listen(0);
+    await once(server, "listening");
+    const address = server.address();
+    assert(address && typeof address === "object");
+    const title = async (query: string) => {
+      const response = await fetch(
+        `http://127.0.0.1:${address.port}/api/app-content/help-support${query}`,
+      );
+      return (await response.json() as { title: string }).title;
+    };
+    for (const [query, expected] of [
+      ["", "Kömək və dəstək"],
+      ["?lang=", "Kömək və dəstək"],
+      ["?lang=az", "Kömək və dəstək"],
+      ["?lang=en", "Help and support"],
+      ["?lang=tr", "Yardım ve destek"],
+      ["?lang=TR-tr", "Yardım ve destek"],
+      ["?lang=de", "Help and support"],
+      ["?lang=constructor", "Help and support"],
+      ["?lang=en&lang=tr", "Kömək və dəstək"],
+    ]) {
+      assert.equal(await title(query), expected, query);
+    }
+  });
+
+  it("says the same in every language: equal sections and points", () => {
+    const outline = (text: string) =>
+      text.split("\n").map((line) =>
+        /^\d+\. /.test(line) ? line.split(".")[0] : line.startsWith("• ") ? "•" : line === "" ? "" : "text");
+    for (const [language, content] of Object.entries(APP_CONTENT)) {
+      for (const key of ["privacyPolicy", "termsAndPrivacy", "helpSupport"] as const) {
+        assert.ok(content[key].title.length > 0);
+        assert.deepEqual(
+          outline(content[key].body), outline(APP_CONTENT.az[key].body), `${language} ${key}`,
+        );
+      }
+    }
   });
 });

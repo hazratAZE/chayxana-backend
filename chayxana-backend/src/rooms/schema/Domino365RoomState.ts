@@ -11,6 +11,8 @@ export const Domino365RoomPlayer = schema({
   ready: t.boolean().default(false),
   connected: t.boolean().default(true),
   handCount: t.number().default(7),
+  /** 0: hələ yüklənməyib. */
+  level: t.number().default(0),
 });
 
 export type Domino365RoomPlayer =

@@ -1,5 +1,6 @@
 import { ColyseusTestServer, boot } from "@colyseus/testing";
 import { createAppConfig } from "../src/app.config.js";
+import { setPlayerLevelLoader } from "../src/services/domino365Stats.js";
 import { setTokenVerifier, type TokenVerifier } from "../src/services/firebase.js";
 import {
   InsufficientBalanceError,
@@ -8,12 +9,17 @@ import {
   type RoomStake,
 } from "../src/services/roomStakes.js";
 
+/** Levels by uid; everybody else is on level 1. */
+export const testLevels = new Map<string, number>();
+setPlayerLevelLoader(async (uid) => testLevels.get(uid) ?? 1);
+
 /** In-memory balances; players without an entry can afford any stake. */
 export const testBalances = new Map<string, number>();
 const balanceOf = (uid: string) => testBalances.get(uid) ?? 1_000_000;
 
 export function resetMockLedger(): void {
   testBalances.clear();
+  testLevels.clear();
   setStakeLedger({
     charge: async ({ uid, amount }: RoomStake) => {
       if (balanceOf(uid) < amount) throw new InsufficientBalanceError();

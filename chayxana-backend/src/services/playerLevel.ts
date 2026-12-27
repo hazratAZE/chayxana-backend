@@ -27,6 +27,22 @@ export function levelRewardCoins(previousLevel: number, level: number): number {
   return coins;
 }
 
+const DEFAULT_BOT_LEVEL = 4;
+const BOT_LEVEL_SPREAD = 3;
+
+/** Botun səviyyəsi masadakı gerçək oyunçuların orta səviyyəsinə yaxın olur. */
+export function pickBotLevel(
+  realLevels: number[],
+  random: () => number = Math.random,
+): number {
+  const known = realLevels.filter((level) => level > 0);
+  const average = known.length === 0
+    ? DEFAULT_BOT_LEVEL
+    : Math.round(known.reduce((sum, level) => sum + level, 0) / known.length);
+  const offset = Math.floor(random() * (2 * BOT_LEVEL_SPREAD + 1)) - BOT_LEVEL_SPREAD;
+  return Math.max(1, average + offset);
+}
+
 export interface PlayerLevel {
   level: number;
   /** Bu səviyyədə toplanmış XP. */

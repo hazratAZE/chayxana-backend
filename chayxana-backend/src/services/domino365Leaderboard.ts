@@ -1,4 +1,5 @@
 import { getFirestore } from "firebase-admin/firestore";
+import { levelFromStats } from "./domino365Stats.js";
 
 export type LeaderboardPeriod = "weekly" | "all_time";
 
@@ -14,6 +15,7 @@ export interface Domino365LeaderboardEntry {
   draws: number;
   gamesPlayed: number;
   winRate: number;
+  level: number;
 }
 
 export interface Domino365LeaderboardResult {
@@ -105,6 +107,7 @@ interface AggregatedStats {
   draws: number;
   gamesPlayed: number;
   totalRounds: number;
+  level: number;
 }
 
 async function fetchProfile(
@@ -172,6 +175,7 @@ export async function getDomino365Leaderboard(
         draws: nonNegativeInt(data?.draws),
         gamesPlayed,
         totalRounds: nonNegativeInt(data?.totalRounds),
+        level: levelFromStats(data),
       });
     }
   } else {
@@ -211,7 +215,10 @@ export async function getDomino365Leaderboard(
         }
 
         if (gamesPlayed === 0) return null;
-        return { uid, wins, losses, draws, gamesPlayed, totalRounds };
+        return {
+          uid, wins, losses, draws, gamesPlayed, totalRounds,
+          level: levelFromStats(data),
+        };
       }),
     );
 
@@ -246,6 +253,7 @@ export async function getDomino365Leaderboard(
     winRate: item.gamesPlayed > 0
       ? Math.round((item.wins / item.gamesPlayed) * 100)
       : 0,
+    level: item.level,
   }));
 
   return {

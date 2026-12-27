@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "mocha";
 import {
+  levelFromStats,
   recordDomino365CompletedGame,
   type Domino365CompletedGame,
 } from "../src/services/domino365Stats.js";
@@ -179,6 +180,13 @@ describe("Domino 365 profile statistics", () => {
         reason: "level_reward", level: 10, createdAt: "server-time",
       },
     );
+  });
+
+  it("knows the level of a player with and without counted XP", () => {
+    assert.equal(levelFromStats(undefined), 1);
+    assert.equal(levelFromStats({ wins: 5, losses: 3 }), 4);
+    assert.equal(levelFromStats({ wins: 5, losses: 3, xp: 2_700 }), 10);
+    assert.equal(levelFromStats({ xp: -4 }), 1);
   });
 
   it("pays nothing for the levels of past games", async () => {

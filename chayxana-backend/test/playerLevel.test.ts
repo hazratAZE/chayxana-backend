@@ -3,6 +3,7 @@ import { describe, it } from "mocha";
 import {
   levelForXp,
   levelRewardCoins,
+  pickBotLevel,
   xpForGame,
   xpFromPastGames,
   xpToReachLevel,
@@ -42,6 +43,16 @@ describe("player level", () => {
     assert.equal(levelRewardCoins(9, 10), 250);
     assert.equal(levelRewardCoins(10, 11), 50);
     assert.equal(levelRewardCoins(8, 11), 350);
+  });
+
+  it("keeps bots close to the level of the real players", () => {
+    assert.equal(pickBotLevel([10, 14], () => 0), 9);
+    assert.equal(pickBotLevel([10, 14], () => 0.5), 12);
+    assert.equal(pickBotLevel([10, 14], () => 0.999), 15);
+    // Never below 1; levels still being loaded (0) do not count.
+    assert.equal(pickBotLevel([1], () => 0), 1);
+    assert.equal(pickBotLevel([0, 20], () => 0.5), 20);
+    assert.equal(pickBotLevel([0], () => 0.5), 4);
   });
 
   it("rejects impossible XP", () => {

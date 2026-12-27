@@ -198,6 +198,8 @@ describe("Domino 365 leaderboard service", () => {
       ],
     );
     assert.equal(result.entries[2].avatarUrl, "https://example.com/aysel.png");
+    // 8 wins are 800 XP.
+    assert.equal(result.entries[0].level, 5);
   });
 
   it("aggregates weekly matches strictly within the last 7 days", async () => {
@@ -208,6 +210,8 @@ describe("Domino 365 leaderboard service", () => {
 
     assert.equal(result.period, "weekly");
     assert.equal(result.entries.length, 2);
+    // The level belongs to all games, not only to those of the week.
+    assert.equal(result.entries[1].level, 5);
     assert.deepEqual(
       result.entries.map((e) => ({ rank: e.rank, uid: e.uid, wins: e.wins, gamesPlayed: e.gamesPlayed })),
       [
@@ -253,7 +257,7 @@ describe("GET /api/leaderboard/domino365 route", () => {
             losses: 1,
             draws: 0,
             gamesPlayed: 6,
-            winRate: 83,
+            winRate: 83, level: 4,
           },
         ].slice(0, limit),
       }),

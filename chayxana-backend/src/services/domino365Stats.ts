@@ -70,6 +70,39 @@ function safeCount(data: Record<string, unknown> | undefined, field: string): nu
     : 0;
 }
 
+/** Players from before the levels start with the XP of their past games. */
+function xpFromStats(data: Record<string, unknown> | undefined): number {
+  return typeof data?.xp === "number"
+    ? safeCount(data, "xp")
+    : xpFromPastGames({
+      wins: safeCount(data, "wins"),
+      losses: safeCount(data, "losses"),
+      draws: safeCount(data, "draws"),
+    });
+}
+
+/** The level of a `domino365Stats` document; 1 without one. */
+export function levelFromStats(data: Record<string, unknown> | undefined): number {
+  return levelForXp(xpFromStats(data)).level;
+}
+
+type PlayerLevelLoader = (uid: string) => Promise<number>;
+
+const loadFromFirestore: PlayerLevelLoader = async (uid) => {
+  const snapshot = await getFirestore().collection("domino365Stats").doc(uid).get();
+  return levelFromStats(snapshot.data());
+};
+let customLevelLoader: PlayerLevelLoader | null = null;
+
+/** Replaces Firestore in tests. Must stay null in production. */
+export function setPlayerLevelLoader(loader: PlayerLevelLoader | null): void {
+  customLevelLoader = loader;
+}
+
+export function loadPlayerLevel(uid: string): Promise<number> {
+  return (customLevelLoader ?? loadFromFirestore)(uid);
+}
+
 function outcomeFor(
   participant: Domino365StatsParticipant,
   winnerTeamId: Domino365StatsTeam | null,
@@ -143,11 +176,8 @@ export async function recordDomino365CompletedGame(
           totalRounds: safeCount(oldData, "totalRounds"),
         };
         const outcome = outcomeFor(participant, game.winnerTeamId);
-        // Players from before the levels start with the XP of their past
-        // games. That is their previous level, so it brings no reward.
-        const previousXp = typeof oldData?.xp === "number"
-          ? safeCount(oldData, "xp")
-          : xpFromPastGames(previous);
+        // The level of past games is the previous one, so it brings no reward.
+        const previousXp = xpFromStats(oldData);
         const xpGained = xpForGame(outcome, game.realPlayersAtStart);
         const xp = previousXp + xpGained;
         const previousLevel = levelForXp(previousXp).level;

@@ -20,7 +20,12 @@ import {
 } from "../games/domino/domino365/Domino365Game.js";
 import { getDomino365LayoutOrder } from "../games/domino/domino365/Domino365Board.js";
 import { chooseDomino365BotMove } from "../games/domino/domino365/Domino365BotStrategy.js";
-import { recordDomino365CompletedGame, type Domino365PlayerProgress } from "../services/domino365Stats.js";
+import {
+  loadPlayerLevel,
+  recordDomino365CompletedGame,
+  type Domino365PlayerProgress,
+} from "../services/domino365Stats.js";
+import { pickBotLevel } from "../services/playerLevel.js";
 import {
   getStakeLedger,
   INSUFFICIENT_BALANCE,
@@ -374,6 +379,7 @@ export class Domino365Room extends Room<{
     player.handCount = 7;
 
     this.state.players.push(player);
+    void this.showLevel(player, uid);
 
     console.log(
       `[Room ${this.roomId}] onJoin: sessionId=${client.sessionId}, uid=${maskUid(uid)}, name="${name}", seat=${slot}, clients=${this.clients.length}, statePlayers=${this.state.players.length}`
@@ -688,6 +694,8 @@ export class Domino365Room extends Room<{
     player.uid = "";
     player.name = this.generateBotDisplayName();
     player.isBot = true;
+    // Artıq bot sayılır, ona görə öz köhnə səviyyəsi ortalamaya düşmür.
+    player.level = this.nextBotLevel();
     player.ready = true;
     player.connected = true;
 
@@ -739,6 +747,7 @@ export class Domino365Room extends Room<{
         seatIndex: roomPlayer.seatIndex,
         connected: roomPlayer.connected,
         ready: roomPlayer.ready,
+        level: roomPlayer.level,
       })),
       playerCount: this.state.players.length,
       // Geri sayım getmirsə null. Saat fərqinə görə vaxt yox, qalan müddət göndərilir.
@@ -1222,6 +1231,7 @@ export class Domino365Room extends Room<{
       bot.ready = true;
       bot.connected = true;
       bot.handCount = 7;
+      bot.level = this.nextBotLevel();
       this.state.players.push(bot);
     }
     this.broadcastWaitingRoomUpdated();
@@ -1244,6 +1254,25 @@ export class Domino365Room extends Room<{
     }
     const fallback = Date.now().toString(36).slice(-8).padStart(8, "0");
     return `Player ${fallback}`;
+  }
+
+  /** Səviyyə arxa planda yüklənir: otağa giriş onu gözləmir. */
+  private async showLevel(player: Domino365RoomPlayer, uid: string): Promise<void> {
+    try {
+      const level = await loadPlayerLevel(uid);
+      // Bu vaxt ərzində yer başqasına və ya bota keçmiş ola bilər.
+      if (player.uid !== uid || !this.state.players.includes(player)) return;
+      player.level = level;
+      if (this.state.status === "waiting") this.broadcastWaitingRoomUpdated();
+    } catch (error) {
+      console.error(`[Domino365 ${this.roomId}] loading a level failed:`, error);
+    }
+  }
+
+  private nextBotLevel(): number {
+    return pickBotLevel(
+      this.state.players.filter((player) => !player.isBot).map((player) => player.level)
+    );
   }
 
   private hasRealPlayers(): boolean {
@@ -1283,6 +1312,7 @@ export class Domino365Room extends Room<{
     bot.ready = true;
     bot.connected = true;
     bot.handCount = 7;
+    bot.level = this.nextBotLevel();
     this.state.players.push(bot);
     this.autoDispose = false;
 

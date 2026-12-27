@@ -88,6 +88,7 @@ Colyseus State serverdən bütün oyunçulara avtomatik sinxronlaşdırılır (s
 | `ready` | `boolean` | Raund bitdikdən sonra növbəti raunda hazır olub-olmaması |
 | `connected` | `boolean` | Oyunçunun internet bağlantısının aktiv olub-olmaması (`false` = disconnect olub) |
 | `handCount` | `number` | Oyunçunun əlində qalan daşların sayı (digər oyunçular yalnız sayı görür) |
+| `level` | `number` | Oyunçunun səviyyəsi (botlarda da var). `0`: hələ yüklənməyib |
 
 #### `Domino365PublicTile`
 | Sahə | Tip | İzah |

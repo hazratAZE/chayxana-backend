@@ -8,6 +8,7 @@ import {
   resetMockAuth,
   resetMockLedger,
   testBalances,
+  testLevels,
 } from "./testServer.js";
 
 describe("Domino 365 room stakes", () => {
@@ -112,6 +113,25 @@ describe("Domino 365 room stakes", () => {
 
     await Promise.all(clients.map((client) => client.leave()));
     assert.deepEqual(balances("a", "b", "c", "d"), [200, 0, 200, 0]);
+  });
+
+  it("shows everybody the levels, those of the bots included", async () => {
+    testLevels.set("uid-a", 12);
+    const { room, clients } = await startGame(["a"]);
+    await waitFor(() => clients[0].state.players.length === 4 && clients[0].state.players[0].level === 12);
+    for (const bot of [...clients[0].state.players].slice(1)) {
+      assert.ok(bot.level >= 9 && bot.level <= 15, `level ${bot.level}`);
+    }
+  });
+
+  it("a bot does not keep the level of the player it replaces", async () => {
+    testLevels.set("uid-a", 5);
+    testLevels.set("uid-b", 40);
+    const { room, clients } = await startGame(["a", "b"]);
+    await waitFor(() => room.state.players[1].level === 40);
+    await clients[1].leave();
+    await waitFor(() => room.state.players[1].isBot);
+    assert.ok(room.state.players[1].level <= 8);
   });
 
   it("sends every player only the own XP once the game is saved", async () => {

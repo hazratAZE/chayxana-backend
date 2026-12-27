@@ -29,3 +29,16 @@ Then open http://localhost:2567 for the playground, or /monitor for the monitor.
 - `npm run build`: compile to `build/`
 - `npm run loadtest`: connect N simulated clients with [`@colyseus/loadtest`](https://github.com/colyseus/colyseus-loadtest/)
 
+## Hesap silme talepleri
+
+E-postayla gelen talepler için (uygulamadan silenler için gerekmez):
+
+1. Firebase Console → Proje ayarları → Hizmet hesapları → "Yeni özel anahtar oluştur". Dosyayı bu klasörün dışında saklayın, kimseyle paylaşmayın, git'e eklemeyin.
+2. PowerShell'de anahtarın yolunu verip komutu çalıştırın:
+
+   ```powershell
+   $env:GOOGLE_APPLICATION_CREDENTIALS = "C:\yol\anahtar.json"
+   npm run delete-account -- oyuncu@example.com
+   ```
+
+E-posta yerine UID ya da oyuncu adı da yazılabilir. Komut önce hesabı gösterir; oyuncu adını aynen yazmadan hiçbir şey silinmez. Silinen hesap geri getirilemez.

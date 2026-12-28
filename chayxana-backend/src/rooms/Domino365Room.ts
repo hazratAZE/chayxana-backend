@@ -584,12 +584,18 @@ export class Domino365Room extends Room<{
       `[Room ${this.roomId}] onDrop: sessionId=${client.sessionId}, uid=${maskUid(uid)}, name="${player.name}", code=${code}, clients=${this.clients.length}, statePlayers=${this.state.players.length}`
     );
 
+    // Oyunda boş yer heç kimi gözlətmir, ona görə daha uzun saxlanılır.
+    const secondsKept =
+      this.state.status === "playing" || this.state.status === "round_ended"
+        ? 60
+        : 30;
+
     // Növbənin vaxtı dayanmır: yoxsa bağlantını təkrar-təkrar kəsən oyunçu
     // masanı istədiyi qədər gözlədə bilərdi. Vaxt bitəndə onun yerinə oynanılır.
     this.broadcast("player_disconnected", {
       playerId: client.sessionId,
       playerName: player.name,
-      reconnectTimeout: 30,
+      reconnectTimeout: secondsKept,
     });
 
     if (this.state.status === "waiting") {
@@ -598,8 +604,7 @@ export class Domino365Room extends Room<{
     }
 
     try {
-      // 30 saniyə ərzində reconnect gözləyirik.
-      await this.allowReconnection(client, 30);
+      await this.allowReconnection(client, secondsKept);
 
       console.log(
         `Domino365 Reconnection successful: ${player.name}`

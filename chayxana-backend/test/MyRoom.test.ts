@@ -353,6 +353,33 @@ describe("Domino multiplayer tests", () => {
       }
     });
 
+    it("keeps a seat for 60 seconds in a game and 30 seconds before it", async () => {
+      const room = await colyseus.createRoom<Domino365RoomState>("domino365", {});
+      const asked: number[] = [];
+      const allowReconnection = (room as any).allowReconnection.bind(room);
+      (room as any).allowReconnection = (client: unknown, seconds: number) => {
+        asked.push(seconds);
+        return allowReconnection(client, seconds);
+      };
+      const clients: any[] = [];
+      for (let i = 0; i < 4; i++) clients.push(await colyseus.connectTo(room));
+      const dropAndReturn = async () => {
+        const { sessionId, reconnectionToken } = clients[0];
+        const isConnected = () =>
+          room.state.players.find((player) => player.sessionId === sessionId)!.connected;
+        await clients[0].leave(false);
+        for (let i = 0; i < 100 && isConnected(); i++) await new Promise((resolve) => setTimeout(resolve, 20));
+        clients[0] = await colyseus.sdk.reconnect(reconnectionToken);
+        for (let i = 0; i < 100 && !isConnected(); i++) await new Promise((resolve) => setTimeout(resolve, 20));
+        assert.ok(isConnected());
+      };
+      await dropAndReturn();
+      await startGame(room, clients);
+      await dropAndReturn();
+      assert.deepStrictEqual(asked, [30, 60]);
+      for (const client of clients) await client.leave();
+    });
+
     it("should set game status to abandoned when abandonGame is called", async () => {
       const room = await colyseus.createRoom<Domino365RoomState>("domino365", {});
       const r = room as unknown as Domino365Room;

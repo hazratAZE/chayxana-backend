@@ -364,7 +364,7 @@ Oyunçunun internet bağlantısı kəsildikdə yayımlanır.
 {
   "playerId": "client_session_id_123",
   "playerName": "Rustam",
-  "reconnectTimeout": 30
+  "reconnectTimeout": 60
 }
 ```
 
@@ -428,14 +428,14 @@ stateDiagram-v2
 1. **İnternet kəsildikdə (`onDrop`):**
    - Server oyunçunun `connected` dəyərini `false` edir.
    - Növbə həmin oyunçudadırsa, 25 saniyəlik növbə timer-i dayanmır. Vaxt bitəndə server onun yerinə təsadüfi uyğun daş oynayır.
-   - `player_disconnected` hadisəsi 30 saniyəlik reconnect bildirişi ilə yayılır.
-2. **Oyunçu qayıtdıqda (30 saniyə ərzində):**
+   - `player_disconnected` hadisəsi reconnect müddəti ilə (`reconnectTimeout`: oyun zamanı 60, gözləmə otağında 30 saniyə) yayılır.
+2. **Oyunçu müddət bitməmiş qayıtdıqda:**
    - Flutter SDK `reconnectionToken` vasitəsilə təkrar qoşulur.
    - Serverdə `onReconnect` işə düşür: `player.connected = true` olur.
    - Server dərhal oyunçuya `your_hand` göndərir.
    - Növbə hələ onundursa, timer kəsilmədən davam edir (`turnExpiresAt` dəyişmir).
    - Digər oyunçulara `player_reconnected` yayılır.
-3. **Oyunçu qayıtmadıqda (30 saniyə bitdikdə):**
+3. **Oyunçu qayıtmadıqda (müddət bitdikdə):**
    - Onun yerinə bot oynayır və hamıya `player_replaced_by_bot` bildirilir.
    - Otaqda gerçək oyunçu qalmayıbsa, otaq bağlanır.
 

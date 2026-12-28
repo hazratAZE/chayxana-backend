@@ -305,66 +305,51 @@ describe("Domino multiplayer tests", () => {
       await client3.leave();
     });
 
-    it("should pause turn timer when active player disconnects", async () => {
+    it("keeps the turn running for a player whose connection drops", async () => {
       const room = await colyseus.createRoom<Domino365RoomState>("domino365", {});
-      const r = room as unknown as Domino365Room;
-
-      const client1 = await colyseus.connectTo(room);
-      const client2 = await colyseus.connectTo(room);
-      const client3 = await colyseus.connectTo(room);
-      const client4 = await colyseus.connectTo(room);
-      await startGame(room, [client1, client2, client3, client4]);
-
-      assert.strictEqual(room.state.status, "playing");
-      const activePlayerId = room.state.currentPlayerId;
-      assert.ok(activePlayerId.length > 0);
-
-      // Turn timer should be active
-      assert.ok(room.state.turnExpiresAt > Date.now());
-
-      // Simulate active player disconnecting (pause turn timer)
-      (r as any).pauseTurnTimer(activePlayerId);
-
-      const pausedMs = (r as any).pausedTurnRemainingMs;
-      // The first turn of a round also waits for the shuffle.
-      assert.ok(pausedMs > 0 && pausedMs <= 27600);
-      assert.strictEqual((r as any).pausedTurnPlayerId, activePlayerId);
-      assert.strictEqual(room.state.turnExpiresAt, 0);
-
-      await client1.leave();
-      await client2.leave();
-      await client3.leave();
-      await client4.leave();
-    });
-
-    it("should resume turn timer with remaining time upon player reconnect", async () => {
-      const room = await colyseus.createRoom<Domino365RoomState>("domino365", {});
-      const r = room as unknown as Domino365Room;
-
       const clients = [];
-      for (let i = 0; i < 4; i++) {
-        clients.push(await colyseus.connectTo(room));
-      }
+      for (let i = 0; i < 4; i++) clients.push(await colyseus.connectTo(room));
       await startGame(room, clients);
+      const activeId = room.state.currentPlayerId;
+      const active = clients.find((client) => client.sessionId === activeId)!;
+      const seat = () => room.state.players.find((player) => player.sessionId === activeId)!;
+      const waitFor = async (isDone: () => boolean) => {
+        for (let i = 0; i < 100 && !isDone(); i++) await new Promise((resolve) => setTimeout(resolve, 20));
+        assert.ok(isDone());
+      };
+      const deadline = room.state.turnExpiresAt;
+      assert.ok(deadline > Date.now());
 
-      assert.strictEqual(room.state.status, "playing");
-      const activePlayerId = room.state.currentPlayerId;
+      // Dropping again and again wins no time.
+      let token = active.reconnectionToken;
+      for (let i = 0; i < 2; i++) {
+        const connection = i === 0 ? active : clients[clients.length - 1];
+        await connection.leave(false);
+        await waitFor(() => !seat().connected);
+        assert.strictEqual(room.state.turnExpiresAt, deadline);
+        const back = await colyseus.sdk.reconnect(token);
+        clients.push(back as any);
+        token = back.reconnectionToken;
+        await waitFor(() => seat().connected);
+        assert.strictEqual(room.state.turnExpiresAt, deadline);
+      }
 
-      // Pause with 12000 ms remaining
-      (r as any).pausedTurnRemainingMs = 12000;
-      (r as any).pausedTurnPlayerId = activePlayerId;
-      (r as any).stopTurnTimer();
-
-      assert.strictEqual(room.state.turnExpiresAt, 0);
-
-      // Resume timer
-      (r as any).startTurnTimer((r as any).pausedTurnRemainingMs);
-
+      // The time runs out while the player is away: a tile is played for them,
+      // the game goes on and the seat still waits.
+      await clients[clients.length - 1].leave(false);
+      await waitFor(() => !seat().connected);
+      (room as any).handleTurnTimeout();
+      assert.strictEqual(room.state.boardTiles.length, 1);
+      assert.strictEqual(seat().handCount, 6);
+      assert.strictEqual(seat().isBot, false);
+      assert.notStrictEqual(room.state.currentPlayerId, activeId);
       assert.ok(room.state.turnExpiresAt > Date.now());
-      assert.ok(room.state.turnExpiresAt <= Date.now() + 12050);
 
-      for (const c of clients) {
-        await c.leave();
+      const last = await colyseus.sdk.reconnect(token);
+      await waitFor(() => seat().connected);
+      await last.leave();
+      for (const client of clients.slice(0, 4)) {
+        if (client !== active) await client.leave();
       }
     });
 
@@ -384,8 +369,6 @@ describe("Domino multiplayer tests", () => {
 
       assert.strictEqual(room.state.status, "abandoned");
       assert.strictEqual(room.state.turnExpiresAt, 0);
-      assert.strictEqual((r as any).pausedTurnRemainingMs, 0);
-      assert.strictEqual((r as any).pausedTurnPlayerId, null);
 
       for (const c of clients) {
         await c.leave();

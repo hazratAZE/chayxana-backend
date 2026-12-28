@@ -476,7 +476,7 @@ describe("Domino 365 bot room", () => {
       const token = human.reconnectionToken;
       await human.leave(false);
       await waitFor(() => room.state.players[0].connected === false);
-      assert.equal(room.state.turnExpiresAt, 0);
+      assert.ok(room.state.turnExpiresAt > 0);
       const reconnected = await colyseus.sdk.reconnect(token);
       liveClients[0] = reconnected;
       observe(reconnected, 0);

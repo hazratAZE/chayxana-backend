@@ -291,9 +291,11 @@ describe("Domino 365 Real Multiplayer Integration Tests", () => {
     // Disconnect active player
     await activeClient.leave(false);
 
-    // Check player is marked disconnected and turn timer is paused
+    const turnExpiresAt = room.state.turnExpiresAt;
+
+    // Check player is marked disconnected while the turn goes on
     await waitForCondition(() => !room.state.players.find((p) => p.sessionId === activePlayerId)!.connected);
-    assert.strictEqual(room.state.turnExpiresAt, 0);
+    assert.strictEqual(room.state.turnExpiresAt, turnExpiresAt);
 
     // Reconnect using token
     const reconnectedClient = await colyseus.sdk.reconnect(reconnectionToken);
@@ -303,8 +305,8 @@ describe("Domino 365 Real Multiplayer Integration Tests", () => {
     await waitForCondition(() => room.state.players.find((p) => p.sessionId === activePlayerId)!.connected);
     assert.strictEqual(room.state.players.find((p) => p.sessionId === activePlayerId)!.connected, true);
 
-    // Turn timer resumed
-    assert.ok(room.state.turnExpiresAt > Date.now());
+    // Still the same turn with the same deadline
+    assert.strictEqual(room.state.turnExpiresAt, turnExpiresAt);
 
     for (const client of clients) {
       if (client.sessionId !== activePlayerId) {

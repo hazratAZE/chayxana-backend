@@ -73,8 +73,6 @@ export class Domino365Room extends Room<{
   private readonly turnTimeoutMs = 25000;
   private stake = 0;
   private listingUpdate: Promise<void> = Promise.resolve();
-  private pausedTurnRemainingMs = 0;
-  private pausedTurnPlayerId: string | null = null;
   private roomCleanupTimer: Delayed | null = null;
   private botFillTimer: Delayed | null = null;
   private botTurnTimer: Delayed | null = null;
@@ -586,14 +584,8 @@ export class Domino365Room extends Room<{
       `[Room ${this.roomId}] onDrop: sessionId=${client.sessionId}, uid=${maskUid(uid)}, name="${player.name}", code=${code}, clients=${this.clients.length}, statePlayers=${this.state.players.length}`
     );
 
-    // Yalnız növbəsi olan oyunçunun timer-ini dayandır.
-    if (
-      this.game?.status === "playing" &&
-      this.state.currentPlayerId === client.sessionId
-    ) {
-      this.pauseTurnTimer(client.sessionId);
-    }
-
+    // Növbənin vaxtı dayanmır: yoxsa bağlantını təkrar-təkrar kəsən oyunçu
+    // masanı istədiyi qədər gözlədə bilərdi. Vaxt bitəndə onun yerinə oynanılır.
     this.broadcast("player_disconnected", {
       playerId: client.sessionId,
       playerName: player.name,
@@ -638,14 +630,6 @@ export class Domino365Room extends Room<{
 
     // Oyunçunun şəxsi daşlarını yenidən göndər.
     this.sendPrivateHand(client);
-
-    // Əgər bu oyunçunun növbəsi dayandırılmışdısa,
-    // timer qalan vaxtdan davam edir.
-    if (this.pausedTurnPlayerId === client.sessionId) {
-      const remainingTime = this.pausedTurnRemainingMs;
-
-      this.startTurnTimer(remainingTime);
-    }
 
     this.broadcast("player_reconnected", {
       playerId: client.sessionId,
@@ -1375,10 +1359,6 @@ export class Domino365Room extends Room<{
     this.stopTurnTimer();
     const epoch = this.turnEpoch;
 
-    // Əvvəlki pause məlumatlarını təmizlə.
-    this.pausedTurnRemainingMs = 0;
-    this.pausedTurnPlayerId = null;
-
     if (!this.game || this.game.status !== "playing") {
       this.state.turnExpiresAt = 0;
       return;
@@ -1450,23 +1430,6 @@ export class Domino365Room extends Room<{
     );
   }
 
-  private pauseTurnTimer(playerId: string): void {
-    if (!this.turnTimer) return;
-
-    this.pausedTurnRemainingMs = Math.max(
-      0,
-      this.state.turnExpiresAt - Date.now()
-    );
-
-    this.pausedTurnPlayerId = playerId;
-
-    this.stopTurnTimer();
-
-    console.log(
-      `Turn timer paused. Remaining: ${this.pausedTurnRemainingMs}ms`
-    );
-  }
-
   /** Oyunu yarımçıq dayandırır və açıq qalan bütün mərcləri qaytarır. */
   private abandonGame(): void {
     // Eyni abandon hadisəsi iki dəfə işləməsin.
@@ -1481,9 +1444,6 @@ export class Domino365Room extends Room<{
 
     this.stopTurnTimer();
     this.clearRoundBreak();
-
-    this.pausedTurnRemainingMs = 0;
-    this.pausedTurnPlayerId = null;
 
     this.state.status = "abandoned";
 
@@ -1524,11 +1484,8 @@ export class Domino365Room extends Room<{
     const currentPlayer = this.game.players[this.game.currentPlayerIndex];
     if (!currentPlayer) return;
 
-    const playableMove = findFirstPlayableDomino365Move(
-      this.game.board,
-      currentPlayer.hand,
-      this.game.roundNumber === 1 && this.game.board.tiles.length === 0
-    );
+    // Vaxtı bitən oyunçunun yerinə təsadüfi uyğun daş oynanılır.
+    const playableMove = chooseDomino365BotMove(this.game);
 
     if (playableMove) {
       try {

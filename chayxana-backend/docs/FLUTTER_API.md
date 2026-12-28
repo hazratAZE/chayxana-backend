@@ -427,13 +427,13 @@ stateDiagram-v2
 
 1. **İnternet kəsildikdə (`onDrop`):**
    - Server oyunçunun `connected` dəyərini `false` edir.
-   - Əgər növbə həmin oyunçudadırsa, 25 saniyəlik növbə timer-i dayandırılır (pause) və qalan saniyələr yadda saxlanılır.
+   - Növbə həmin oyunçudadırsa, 25 saniyəlik növbə timer-i dayanmır. Vaxt bitəndə server onun yerinə təsadüfi uyğun daş oynayır.
    - `player_disconnected` hadisəsi 30 saniyəlik reconnect bildirişi ilə yayılır.
 2. **Oyunçu qayıtdıqda (30 saniyə ərzində):**
    - Flutter SDK `reconnectionToken` vasitəsilə təkrar qoşulur.
    - Serverdə `onReconnect` işə düşür: `player.connected = true` olur.
    - Server dərhal oyunçuya `your_hand` göndərir.
-   - Əgər növbə onun idisə, dayandırılmış timer qalan vaxtdan davam etdirilir.
+   - Növbə hələ onundursa, timer kəsilmədən davam edir (`turnExpiresAt` dəyişmir).
    - Digər oyunçulara `player_reconnected` yayılır.
 3. **Oyunçu qayıtmadıqda (30 saniyə bitdikdə):**
    - Onun yerinə bot oynayır və hamıya `player_replaced_by_bot` bildirilir.

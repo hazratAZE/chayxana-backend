@@ -44,6 +44,7 @@ export interface RewardedAdRouteDependencies {
   }>;
   processCallback?: (rawQuery: string) => Promise<boolean>;
   debugGrant?: (uid: string, requestId: string) => Promise<boolean>;
+  /** Gives Coins without an ad, so it is off unless asked for. */
   enableDebugGrant?: boolean;
 }
 
@@ -60,7 +61,7 @@ export function registerRewardedAdRoutes(
     return awardVerifiedAdReward(callback);
   });
   const debugGrant = dependencies.debugGrant ?? awardDebugAdReward;
-  const enableDebugGrant = dependencies.enableDebugGrant ?? true;
+  const enableDebugGrant = dependencies.enableDebugGrant ?? false;
 
   async function authenticatedUid(request: Request, response: Response): Promise<string | null> {
     const authorization = request.get("authorization") ?? "";

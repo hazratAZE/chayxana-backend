@@ -86,7 +86,7 @@ export function createAppConfig(enableBotRoom = !isDomino365BotsDisabled()) {
       app.use(express.json());
       registerWalletRoutes(app);
       registerDailyRewardRoutes(app);
-      registerRewardedAdRoutes(app);
+      registerRewardedAdRoutes(app, { enableDebugGrant: enableDevTools });
       registerAppContentRoutes(app);
       registerSystemAnnouncementRoutes(app);
       registerLeaderboardRoutes(app);

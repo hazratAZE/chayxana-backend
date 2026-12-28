@@ -76,8 +76,20 @@ describe("Domino 365 bot room", () => {
       const developmentByDefault = createAppConfig(true) as any;
       assert.strictEqual(Object.hasOwn(developmentByDefault.router.endpoints, "api_hello"), false);
 
+      const offersFreeCoins = (config: any) => {
+        const paths: unknown[] = [];
+        const add = (path: unknown) => paths.push(path);
+        config.options.express({ post: add, get: add, delete: add, use: add });
+        return paths.includes("/api/rewards/ads/debug-grant");
+      };
+      // The live server may run without NODE_ENV.
+      delete process.env.NODE_ENV;
+      assert.strictEqual(offersFreeCoins(createAppConfig(true)), false);
+      process.env.NODE_ENV = "development";
+
       process.env.ENABLE_DEV_TOOLS = "true";
       assert.strictEqual(areDevToolsEnabled(), true);
+      assert.strictEqual(offersFreeCoins(createAppConfig(true)), true);
       const developmentWithTools = createAppConfig(true) as any;
       assert.strictEqual(Object.hasOwn(developmentWithTools.router.endpoints, "api_hello"), true);
 
@@ -107,7 +119,6 @@ describe("Domino 365 bot room", () => {
         "/api/rewards/ads/availability",
         "/api/rewards/ads/status",
         "/api/rewards/ads/ssv",
-        "POST /api/rewards/ads/debug-grant",
         "/api/app-content/privacy-policy",
         "/api/app-content/terms-and-privacy",
         "/api/app-content/help-support",

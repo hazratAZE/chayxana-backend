@@ -123,6 +123,30 @@ describe("Domino365RoundManager", () => {
     assert.equal(result.endgameMode, true);
   });
 
+  for (const [A, B, bonus] of [
+    [310, 100, 0],
+    [300, 100, 0],
+    [100, 305, 0],
+    [299, 100, 15],
+    [295, 295, 15],
+  ] as const) {
+    it(`should award ${bonus} for the hands when moves of the round led to ${A}:${B}`, () => {
+      const players = [
+        player("p1", "A", []),
+        player("p2", "A", [tile(0, 1)]),
+        player("p3", "B", [tile(4, 6)]),
+        player("p4", "B", [tile(2, 3)]),
+      ];
+      for (const endReason of [{ type: "player_finished", playerId: "p1" }, { type: "blocked" }] as const) {
+        const result = settleDomino365Round(createInput(players, endReason, { A, B }));
+        assert.deepEqual(result.bonusPoints, { A: bonus, B: 0 });
+        assert.deepEqual(result.scores, { A: A + bonus, B });
+        assert.equal(result.bonusReason === "endgame_no_bonus", bonus === 0);
+        assert.equal(result.endgameMode, true);
+      }
+    });
+  }
+
   it("should activate endgame mode when a team reaches 300 after the round", () => {
     const input = createInput(
       [
@@ -150,7 +174,7 @@ describe("Domino365RoundManager", () => {
         player("p4", "B", []),
       ],
       { type: "player_finished", playerId: "p1" },
-      { A: 360, B: 200 }
+      { A: 365, B: 200 }
     );
 
     const result = settleDomino365Round(input);

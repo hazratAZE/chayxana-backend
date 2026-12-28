@@ -338,7 +338,7 @@ Raund hər hansı səbəbdən bitdikdə (daşlar qurtardıqda və ya bloklandıq
   - `"player_finished"`: Oyunçulardan biri bütün daşlarını bitirdi.
   - `"blocked"`: Oyun bloklandı (4 pas), daha az xalı qalan komanda bonus qazandı.
   - `"blocked_tie"`: Oyun bloklandı və hər iki komandanın qalan daş xalı bərabər oldu (bonus verilmir).
-  - `"endgame_no_bonus"`: Oyun 300+ rejimindədir (əl sonu heç kimə əl xalı bonusu verilmir).
+  - `"endgame_no_bonus"`: Komandalardan biri raundun sonuna qədər 300 xala çatıb (əl sonu heç kimə əl xalı bonusu verilmir).
 
 #### `player_progress`
 Oyun yadda saxlanandan sonra (`game_finished`-dən dərhal sonra) hər oyunçuya **yalnız öz** nəticəsi göndərilir.

@@ -151,6 +151,9 @@ function validateInput(input: Domino365RoundInput): void {
   }
 }
 
+/** From here on neither the tiles left in the hands nor an opening tile count. */
+const ENDGAME_SCORE = 300;
+
 /** How far ahead a team with 365 points or more must be to win the match. */
 const WINNING_LEAD = 10;
 
@@ -186,9 +189,13 @@ export function settleDomino365Round(
 
   let bonusReason: Domino365RoundResult["bonusReason"];
 
-  // 300 xal rejimi aktivdirsə, əlində qalan daşlara görə
-  // heç bir komandaya bonus verilmir.
-  if (input.endgameMode) {
+  // Komandalardan biri 300 xala çatıbsa (bu raundun gedişləri ilə də),
+  // əldə qalan daşlara görə heç bir komandaya bonus verilmir.
+  if (
+    input.endgameMode ||
+    input.scores.A >= ENDGAME_SCORE ||
+    input.scores.B >= ENDGAME_SCORE
+  ) {
     bonusReason = "endgame_no_bonus";
   } else if (input.endReason.type === "player_finished") {
     const finishingPlayerId = input.endReason.playerId;
@@ -227,8 +234,8 @@ export function settleDomino365Round(
   // 300 xal həddi raund bitdikdən sonra yoxlanılır.
   const endgameMode =
     input.endgameMode ||
-    scores.A >= 300 ||
-    scores.B >= 300;
+    scores.A >= ENDGAME_SCORE ||
+    scores.B >= ENDGAME_SCORE;
 
   // 365 xal həddi də raundun yekun hesabından sonra yoxlanılır.
   const teamAReachedTarget = scores.A >= 365;

@@ -55,6 +55,7 @@ emulatorDescribe("gifts (Firestore emulator)", () => {
   const diamonds = async () => (await firestore.doc(`wallets/${alice}`).get()).get("diamonds");
   const messages = async () =>
     (await firestore.collection("chats").doc(pairKey).collection("messages").get()).docs;
+  const received = async () => (await firestore.doc(`receivedGifts/${bob}`).get()).get("counts");
   const refused = (reason: GiftFailure) => (error: unknown) =>
     error instanceof GiftError && error.reason === reason;
 
@@ -96,6 +97,15 @@ emulatorDescribe("gifts (Firestore emulator)", () => {
     assert.equal(await diamonds(), 7);
     assert.equal((await messages()).length, 1);
     assert.equal(sent.length, 1);
+    assert.deepEqual(await received(), { heart: 1 });
+  });
+
+  it("counts every kind of gift on the friend's profile", async () => {
+    await send();
+    await send({ messageId: "m2" });
+    await send({ messageId: "m3", giftId: "candy", price: 2 });
+    assert.deepEqual(await received(), { heart: 2, candy: 1 });
+    assert.equal((await firestore.doc(`receivedGifts/${alice}`).get()).exists, false);
   });
 
   it("never spends more diamonds than there are", async () => {
@@ -120,6 +130,7 @@ emulatorDescribe("gifts (Firestore emulator)", () => {
     await firestore.collection("friendships").doc(pairKey).set({ status: "accepted" });
     await assert.rejects(send(), refused("insufficient_diamonds"));
     assert.equal(sent.length, 0);
+    assert.equal(await received(), undefined);
   });
 
   it("delivers the gift even when the push fails", async () => {

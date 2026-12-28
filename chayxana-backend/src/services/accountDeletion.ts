@@ -13,6 +13,7 @@ const OWN_COLLECTIONS = [
   "wallets",
   "domino365Stats",
   "userPushTokens",
+  "receivedGifts",
   "gameInvites",
   "gameInviteNotifications",
 ] as const;

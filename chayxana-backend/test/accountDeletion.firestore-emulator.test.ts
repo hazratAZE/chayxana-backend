@@ -31,6 +31,7 @@ emulatorDescribe("account deletion (Firestore emulator)", () => {
     `userDirectory/${uid}`,
     `wallets/${uid}`,
     `wallets/${uid}/transactions/welcome`,
+    `receivedGifts/${uid}`,
     `domino365Stats/${uid}`,
     `domino365Stats/${uid}/matches/game`,
     `domino365WeeklyStats/2026-12-21/players/${uid}`,

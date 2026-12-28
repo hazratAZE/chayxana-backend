@@ -44,7 +44,7 @@ export interface GiftInput {
 
 /**
  * Buys a gift for a friend: takes the diamonds and puts the gift into their
- * chat, both or neither. Clients cannot write such a message themselves, as
+ * chat and onto the friend's profile, all or nothing. Clients cannot write such a message themselves, as
  * the Firestore rules reject the `giftId` field.
  */
 export async function sendGift(
@@ -61,6 +61,7 @@ export async function sendGift(
   const chatRef = firestore.collection("chats").doc(pairKey);
   const messageRef = chatRef.collection("messages").doc(messageId);
   const walletRef = firestore.collection("wallets").doc(senderUid);
+  const receivedRef = firestore.collection("receivedGifts").doc(recipientUid);
   const debitRef = walletRef.collection("transactions").doc(`gift-${messageId}`);
 
   await firestore.runTransaction(async (transaction) => {
@@ -93,6 +94,12 @@ export async function sendGift(
       createdAt: timestamp,
     });
     transaction.create(messageRef, { senderUid, text, giftId, createdAt: timestamp });
+    // Shown on the friend's profile, which every player may see.
+    transaction.set(
+      receivedRef,
+      { counts: { [giftId]: FieldValue.increment(1) }, updatedAt: timestamp },
+      { merge: true },
+    );
     const preview = {
       updatedAt: timestamp,
       lastMessageId: messageId,

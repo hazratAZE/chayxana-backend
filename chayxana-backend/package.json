@@ -20,6 +20,7 @@
     "test:friend-requests:emulator": "npm run test:compile && firebase emulators:exec --only firestore --project demo-friend-requests \"mocha build-test/test/friendRequests.firestore-emulator.test.js --exit --timeout 60000\"",
     "test:chat-messages:emulator": "npm run test:compile && firebase emulators:exec --only firestore --project demo-chat-messages \"mocha build-test/test/chatMessages.firestore-emulator.test.js --exit --timeout 60000\"",
     "test:game-invites:emulator": "npm run test:compile && firebase emulators:exec --only firestore --project demo-game-invites \"mocha build-test/test/gameInvites.firestore-emulator.test.js --exit --timeout 60000\"",
+    "test:gifts:emulator": "npm run test:compile && firebase emulators:exec --only firestore --project demo-gifts \"mocha build-test/test/gifts.firestore-emulator.test.js --exit --timeout 60000\"",
     "test:room-stakes:emulator": "npm run test:compile && firebase emulators:exec --only firestore --project demo-room-stakes \"mocha build-test/test/roomStakes.firestore-emulator.test.js --exit --timeout 60000\"",
     "delete-account": "tsx scripts/delete-account.ts",
     "test:account-deletion:emulator": "npm run test:compile && firebase emulators:exec --only firestore --project demo-account-deletion \"mocha build-test/test/accountDeletion.firestore-emulator.test.js build-test/test/deleteAccountTool.firestore-emulator.test.js --exit --timeout 60000\"",

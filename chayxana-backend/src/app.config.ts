@@ -24,6 +24,7 @@ import { registerLeaderboardRoutes } from "./routes/leaderboard.js";
 import { registerFriendRequestRoutes } from "./routes/friendRequests.js";
 import { registerChatMessageRoutes } from "./routes/chatMessages.js";
 import { registerGameInviteRoutes } from "./routes/gameInvites.js";
+import { registerGiftRoutes } from "./routes/gifts.js";
 import { registerAccountRoutes } from "./routes/account.js";
 
 export function isDomino365BotsDisabled(
@@ -91,6 +92,7 @@ export function createAppConfig(enableBotRoom = !isDomino365BotsDisabled()) {
       registerFriendRequestRoutes(app);
       registerChatMessageRoutes(app);
       registerGameInviteRoutes(app);
+      registerGiftRoutes(app);
       registerAccountRoutes(app);
       if (enableDevTools) {
         app.get("/hi", (_req, res) => {

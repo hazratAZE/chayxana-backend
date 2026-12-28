@@ -54,7 +54,8 @@ export async function notifyChatMessage(
     const lastPushed: Timestamp | undefined = marker.get("messageCreatedAt");
     if (lastPushed && createdAt.valueOf() <= lastPushed.valueOf()) return null;
     transaction.set(markerRef, { messageCreatedAt: createdAt });
-    return messageText;
+    // Only the gift service can write this field.
+    return message.get("giftId") ? `Sizə hədiyyə göndərdi: ${messageText}` : messageText;
   });
   if (text === null) return;
 

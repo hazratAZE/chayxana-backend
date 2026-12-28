@@ -9,7 +9,8 @@ export interface AppText {
 
 /**
  * Longer texts shown in the app. Keep them true to what the game and server
- * really do: stakes and payouts (Domino365Room), rewards, bots, stored data.
+ * really do: stakes and payouts (Domino365Room), rewards, bots, gifts, reports,
+ * blocks, stored data.
  */
 export interface AppContent {
   privacyPolicy: AppText;

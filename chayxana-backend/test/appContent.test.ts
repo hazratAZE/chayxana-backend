@@ -80,6 +80,20 @@ describe("public app content", () => {
     }
   });
 
+  it("tells in every language what gifts, reports and blocks store", () => {
+    const topics: Record<string, RegExp[]> = {
+      az: [/hədiyyə/i, /şikayət/i, /blok/i],
+      en: [/gift/i, /report/i, /block/i],
+      tr: [/hediye/i, /şikâyet/i, /engelle/i],
+    };
+    assert.deepEqual(Object.keys(topics).sort(), Object.keys(APP_CONTENT).sort());
+    for (const [language, content] of Object.entries(APP_CONTENT)) {
+      for (const text of [content.privacyPolicy, content.termsAndPrivacy]) {
+        for (const topic of topics[language]) assert.match(text.body, topic, language);
+      }
+    }
+  });
+
   it("says the same in every language: equal sections and points", () => {
     const outline = (text: string) =>
       text.split("\n").map((line) =>

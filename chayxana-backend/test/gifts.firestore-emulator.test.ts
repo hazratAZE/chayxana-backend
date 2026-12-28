@@ -69,6 +69,8 @@ emulatorDescribe("gifts (Firestore emulator)", () => {
     assert.equal(debit?.currency, "diamonds");
     assert.equal(debit?.amount, 5);
     assert.equal(debit?.reason, "gift_sent");
+    // Whoever deletes their account must not remain in the history of others.
+    assert.ok(!JSON.stringify(debit).includes(bob));
     const [message] = await messages();
     assert.equal(message.id, "m1");
     assert.equal(message.get("giftId"), "heart");

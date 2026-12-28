@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { matchMaker } from "colyseus";
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
 import { DOMINO365_ROOM_TYPE } from "../rooms/Domino365RoomListing.js";
@@ -103,6 +104,9 @@ export async function sendGift(
 
   const firestore = dependencies.firestore ?? getFirestore(getFirebaseApp());
   const pairKey = friendshipPairKey(senderUid, recipientUid);
+  // Only to recognise a repeated request. The sender's history must not name
+  // the friend, who may delete their account.
+  const recipient = createHash("sha256").update(`${messageId}:${recipientUid}`).digest("hex").slice(0, 16);
   const friendshipRef = firestore.collection("friendships").doc(pairKey);
   const chatRef = firestore.collection("chats").doc(pairKey);
   const messageRef = chatRef.collection("messages").doc(messageId);
@@ -119,7 +123,7 @@ export async function sendGift(
     const [debit, message, friendship, wallet, chat, received] =
       await transaction.getAll(debitRef, messageRef, friendshipRef, walletRef, chatRef, receivedRef);
     if (debit.exists) {
-      if (debit.get("giftId") === giftId && debit.get("recipientUid") === recipientUid) return false;
+      if (debit.get("giftId") === giftId && debit.get("recipient") === recipient) return false;
       throw new GiftError("message_conflict");
     }
     if (message.exists) throw new GiftError("message_conflict");
@@ -145,7 +149,7 @@ export async function sendGift(
       amount: gift.price,
       reason: "gift_sent",
       giftId,
-      recipientUid,
+      recipient,
       createdAt: timestamp,
     });
     // Shown on the recipient's profile, which every player may see. The sums

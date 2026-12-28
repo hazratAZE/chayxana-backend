@@ -54,7 +54,7 @@ export interface GiftTable {
   show(roomId: string, senderUid: string, recipientUid: string, giftId: string): Promise<void>;
 }
 
-const gameTable: GiftTable = {
+export const gameTable: GiftTable = {
   async seatsBoth(roomId, senderUid, recipientUid) {
     const [room] = await matchMaker.query({ roomId });
     if (room?.name !== DOMINO365_ROOM_TYPE) return false;

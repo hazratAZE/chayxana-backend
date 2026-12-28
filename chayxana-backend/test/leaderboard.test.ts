@@ -9,6 +9,7 @@ import {
   type LeaderboardDocSnapshot,
   type LeaderboardQuery,
 } from "../src/services/domino365Leaderboard.js";
+import { getGiftLeaderboard } from "../src/services/giftLeaderboard.js";
 import { registerLeaderboardRoutes } from "../src/routes/leaderboard.js";
 
 interface FakeDoc {
@@ -302,6 +303,40 @@ describe("Domino 365 leaderboard service", () => {
   });
 });
 
+describe("gift leaderboard service", () => {
+  const database = () => makeFakeDatabase({
+    receivedGifts: [
+      { id: "sweet", data: { counts: { candy: 40 }, total: 40, value: 80 } },
+      { id: "king", data: { counts: { crown: 1 }, total: 1, value: 500 } },
+      { id: "twin", data: { counts: { cake: 4 }, total: 4, value: 80 } },
+      { id: "poor", data: { counts: { candy: 1 }, total: 1, value: 2 } },
+      { id: "older", data: { counts: { heart: 3 } } },
+    ],
+    domino365Stats: [{ id: "king", data: { gamesPlayed: 8, wins: 8, losses: 0, draws: 0 } }],
+    userDirectory: [{ id: "king", data: { displayName: "Leyla", avatarType: "emoji", avatarId: "🦊" } }],
+  });
+  const ranked = (limit: number, uid: string) => getGiftLeaderboard({ limit, uid }, database());
+
+  it("ranks by the value of the gifts, not by their number", async () => {
+    const { entries, me } = await ranked(20, "poor");
+    assert.deepEqual(
+      entries.map((entry) => [entry.rank, entry.uid, entry.giftsValue, entry.giftsTotal]),
+      [[1, "king", 500, 1], [2, "sweet", 80, 40], [3, "twin", 80, 4], [4, "poor", 2, 1]],
+    );
+    assert.deepEqual(
+      [entries[0].displayName, entries[0].avatarId, entries[0].level], ["Leyla", "🦊", 5],
+    );
+    assert.equal(me, undefined);
+  });
+
+  it("tells players below the list their own place", async () => {
+    assert.deepEqual([(await ranked(2, "poor")).me?.rank, (await ranked(2, "poor")).me?.giftsValue], [4, 2]);
+    // As valuable as the last one on the list, but not on it.
+    assert.equal((await ranked(2, "twin")).me?.rank, 3);
+    assert.equal((await ranked(2, "stranger")).me, undefined);
+  });
+});
+
 describe("GET /api/leaderboard/domino365 route", () => {
   let server: Server;
   let baseUrl: string;
@@ -310,6 +345,12 @@ describe("GET /api/leaderboard/domino365 route", () => {
   beforeEach(async () => {
     const app = express();
     registerLeaderboardRoutes(app, {
+      fetchGifts: async ({ uid }) => ({
+        entries: [{
+          rank: 1, uid, displayName: "Murad", avatarType: "emoji" as const, avatarId: "🎲",
+          avatarUrl: null, level: 4, giftsValue: 510, giftsTotal: 3,
+        }],
+      }),
       verify: async (token) => {
         if (token === "valid-token") return { uid: "u1" };
         throw new Error("Invalid");
@@ -344,6 +385,18 @@ describe("GET /api/leaderboard/domino365 route", () => {
     await new Promise<void>((resolve, reject) => {
       server.close((err) => (err ? reject(err) : resolve()));
     });
+  });
+
+  it("serves the gift ranking to signed-in players only", async () => {
+    const get = (query: string, token: string) => fetch(`${baseUrl}/api/leaderboard/gifts${query}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    assert.equal((await get("", "wrong")).status, 401);
+    assert.equal((await get("?limit=999", "valid-token")).status, 400);
+    const response = await get("?limit=20", "valid-token");
+    assert.equal(response.status, 200);
+    const { entries } = await response.json() as { entries: Array<{ uid: string; giftsValue: number }> };
+    assert.deepEqual([entries[0].uid, entries[0].giftsValue], ["u1", 510]);
   });
 
   it("returns 401 without Authorization header", async () => {

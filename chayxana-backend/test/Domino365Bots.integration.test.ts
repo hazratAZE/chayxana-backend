@@ -113,6 +113,7 @@ describe("Domino 365 bot room", () => {
         "/api/app-content/help-support",
         "POST /api/admin/announcements/system",
         "/api/leaderboard/domino365",
+        "/api/leaderboard/gifts",
         "POST /api/friends/requests/notify",
         "POST /api/chats/messages/notify",
         "POST /api/games/invites",

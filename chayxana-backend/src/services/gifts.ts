@@ -65,6 +65,16 @@ export const gameTable: GiftTable = {
   },
 };
 
+function sumOfGifts(counts: Record<string, number> | undefined): { total: number; value: number } {
+  let total = 0;
+  let value = 0;
+  for (const [giftId, count] of Object.entries(counts ?? {})) {
+    total += count;
+    value += count * (GIFTS.get(giftId)?.price ?? 0);
+  }
+  return { total, value };
+}
+
 /**
  * Buys a gift: takes the diamonds and puts the gift onto the recipient's
  * profile, all or nothing. A friend also gets it into the chat; at a game table
@@ -92,8 +102,8 @@ export async function sendGift(
   const isSeated = roomId !== undefined && await table.seatsBoth(roomId, senderUid, recipientUid);
 
   const isNew = await firestore.runTransaction(async (transaction): Promise<boolean> => {
-    const [debit, message, friendship, wallet, chat] =
-      await transaction.getAll(debitRef, messageRef, friendshipRef, walletRef, chatRef);
+    const [debit, message, friendship, wallet, chat, received] =
+      await transaction.getAll(debitRef, messageRef, friendshipRef, walletRef, chatRef, receivedRef);
     if (debit.exists) {
       if (debit.get("giftId") === giftId && debit.get("recipientUid") === recipientUid) return false;
       throw new GiftError("message_conflict");
@@ -124,10 +134,17 @@ export async function sendGift(
       recipientUid,
       createdAt: timestamp,
     });
-    // Shown on the recipient's profile, which every player may see.
+    // Shown on the recipient's profile, which every player may see. The sums
+    // rank the players; the first gifts were counted without them.
+    const past = sumOfGifts(received.get("counts"));
     transaction.set(
       receivedRef,
-      { counts: { [giftId]: FieldValue.increment(1) }, updatedAt: timestamp },
+      {
+        counts: { [giftId]: FieldValue.increment(1) },
+        total: (received.get("total") ?? past.total) + 1,
+        value: (received.get("value") ?? past.value) + gift.price,
+        updatedAt: timestamp,
+      },
       { merge: true },
     );
     if (roomId !== undefined) return true;

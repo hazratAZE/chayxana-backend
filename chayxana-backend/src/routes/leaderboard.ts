@@ -5,6 +5,7 @@ import {
   type Domino365LeaderboardResult,
   type LeaderboardPeriod,
 } from "../services/domino365Leaderboard.js";
+import { getGiftLeaderboard, type GiftLeaderboardResult } from "../services/giftLeaderboard.js";
 
 export interface LeaderboardRouteDependencies {
   verify?: (token: string | undefined) => Promise<AuthUser>;
@@ -13,6 +14,7 @@ export interface LeaderboardRouteDependencies {
     limit?: number;
     uid?: string;
   }) => Promise<Domino365LeaderboardResult>;
+  fetchGifts?: (options: { limit: number; uid: string }) => Promise<GiftLeaderboardResult>;
 }
 
 function parsePeriod(raw: unknown): LeaderboardPeriod | null {
@@ -37,28 +39,34 @@ export function registerLeaderboardRoutes(
   const verify = dependencies.verify ?? verifyToken;
   const fetchDomino365 = dependencies.fetchDomino365 ?? getDomino365Leaderboard;
 
+  const fetchGifts = dependencies.fetchGifts ?? getGiftLeaderboard;
+
+  /** The signed-in player; null when the request was already refused. */
+  async function authenticate(request: Request, response: Response): Promise<string | null> {
+    const match = /^Bearer\s+(.+)$/i.exec(request.get("authorization") ?? "");
+    if (!match) {
+      response.status(401).json({ error: "Authentication required" });
+      return null;
+    }
+    let user: AuthUser;
+    try {
+      user = await verify(match[1]);
+    } catch {
+      response.status(401).json({ error: "Invalid authentication token" });
+      return null;
+    }
+    if (!user.uid || user.uid.trim().length === 0) {
+      response.status(401).json({ error: "Invalid authenticated user" });
+      return null;
+    }
+    return user.uid.trim();
+  }
+
   app.get(
     "/api/leaderboard/domino365",
     async (request: Request, response: Response): Promise<void> => {
-      const authorization = request.get("authorization") ?? "";
-      const match = /^Bearer\s+(.+)$/i.exec(authorization);
-      if (!match) {
-        response.status(401).json({ error: "Authentication required" });
-        return;
-      }
-
-      let user: AuthUser;
-      try {
-        user = await verify(match[1]);
-      } catch {
-        response.status(401).json({ error: "Invalid authentication token" });
-        return;
-      }
-
-      if (!user.uid || user.uid.trim().length === 0) {
-        response.status(401).json({ error: "Invalid authenticated user" });
-        return;
-      }
+      const uid = await authenticate(request, response);
+      if (uid === null) return;
 
       const period = parsePeriod(request.query.period);
       if (!period) {
@@ -73,11 +81,27 @@ export function registerLeaderboardRoutes(
       }
 
       try {
-        const result = await fetchDomino365({ period, limit, uid: user.uid.trim() });
+        const result = await fetchDomino365({ period, limit, uid });
         response.status(200).json(result);
       } catch {
         response.status(500).json({ error: "Failed to load leaderboard" });
       }
     },
   );
+
+  app.get("/api/leaderboard/gifts", async (request: Request, response: Response): Promise<void> => {
+    const uid = await authenticate(request, response);
+    if (uid === null) return;
+    const limit = parseLimit(request.query.limit);
+    if (limit === null) {
+      response.status(400).json({ error: "Invalid leaderboard limit" });
+      return;
+    }
+    try {
+      response.status(200).json(await fetchGifts({ limit, uid }));
+    } catch (error) {
+      console.error("Gift leaderboard failed:", error);
+      response.status(500).json({ error: "Failed to load leaderboard" });
+    }
+  });
 }

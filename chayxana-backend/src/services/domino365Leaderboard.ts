@@ -196,7 +196,7 @@ async function findOwnPlace(
   return { item, rank: Math.max(better.data().count, ranked.length) + 1 };
 }
 
-async function fetchProfile(
+export async function fetchProfile(
   database: LeaderboardDatabase,
   uid: string,
 ): Promise<{

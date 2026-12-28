@@ -105,7 +105,17 @@ emulatorDescribe("gifts (Firestore emulator)", () => {
     await send({ messageId: "m2" });
     await send({ messageId: "m3", giftId: "candy", price: 2 });
     assert.deepEqual(await received(), { heart: 2, candy: 1 });
+    const sums = await firestore.doc(`receivedGifts/${bob}`).get();
+    assert.deepEqual([sums.get("total"), sums.get("value")], [3, 12]);
     assert.equal((await firestore.doc(`receivedGifts/${alice}`).get()).exists, false);
+  });
+
+  it("adds up gifts that were counted before the sums existed", async () => {
+    await firestore.doc(`receivedGifts/${bob}`).set({ counts: { crown: 1, candy: 3 } });
+    await send();
+    const sums = await firestore.doc(`receivedGifts/${bob}`).get();
+    assert.deepEqual([sums.get("total"), sums.get("value")], [5, 511]);
+    assert.deepEqual(await received(), { crown: 1, candy: 3, heart: 1 });
   });
 
   it("never spends more diamonds than there are", async () => {

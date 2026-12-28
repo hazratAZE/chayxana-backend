@@ -415,11 +415,8 @@ export class Domino365Room extends Room<{
     if (this.roomName !== DOMINO365_ROOM_TYPE || this.state.status !== "waiting") {
       return { ok: false, reason: "room_closed" };
     }
-    const hasPlayer = (uid: string) => this.state.players.some(
-      (player) => !player.isBot && this.playerUids.get(player.sessionId) === uid
-    );
-    if (!hasPlayer(senderUid)) return { ok: false, reason: "room_closed" };
-    if (hasPlayer(recipientUid)) return { ok: false, reason: "already_in_room" };
+    if (!this.playerOf(senderUid)) return { ok: false, reason: "room_closed" };
+    if (this.playerOf(recipientUid)) return { ok: false, reason: "already_in_room" };
     if (this.state.players.filter((player) => !player.isBot).length +
         this.pendingJoins.size >= 4) {
       return { ok: false, reason: "room_full" };
@@ -439,6 +436,29 @@ export class Domino365Room extends Room<{
     }
     void this.syncPublicListing();
     return { ok: true, stake: this.stake };
+  }
+
+  private playerOf(uid: string): Domino365RoomPlayer | undefined {
+    return this.state.players.find(
+      (player) => !player.isBot && this.playerUids.get(player.sessionId) === uid
+    );
+  }
+
+  /** Hədiyyə yalnız bu masadakı iki gerçək oyunçu arasında ola bilər. */
+  seatsBoth(firstUid: string, secondUid: string): boolean {
+    return Boolean(this.playerOf(firstUid) && this.playerOf(secondUid));
+  }
+
+  /** Ödənilmiş hədiyyəni masadakılara göstərir (services/gifts.ts çağırır). */
+  showGift(senderUid: string, recipientUid: string, giftId: string): void {
+    const sender = this.playerOf(senderUid);
+    const recipient = this.playerOf(recipientUid);
+    if (!sender || !recipient) return;
+    this.broadcast("gift_sent", {
+      fromPlayerId: sender.playerId,
+      toPlayerId: recipient.playerId,
+      giftId,
+    });
   }
 
   private releaseInvite(uid: string | undefined): boolean {

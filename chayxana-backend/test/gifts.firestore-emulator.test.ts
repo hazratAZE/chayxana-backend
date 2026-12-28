@@ -5,7 +5,7 @@ import { getFirestore, Timestamp, type Firestore } from "firebase-admin/firestor
 import type { MulticastMessage } from "firebase-admin/messaging";
 import { after, before, beforeEach, describe, it } from "mocha";
 import { friendshipPairKey } from "../src/services/friendRequestNotifications.js";
-import { GiftError, sendGift, type GiftFailure, type GiftInput } from "../src/services/gifts.js";
+import { GiftError, sendGift, type GiftFailure, type GiftInput, type GiftTable } from "../src/services/gifts.js";
 import type { PushMessaging } from "../src/services/pushDelivery.js";
 
 const emulatorHost = process.env.FIRESTORE_EMULATOR_HOST;
@@ -131,6 +131,50 @@ emulatorDescribe("gifts (Firestore emulator)", () => {
     await assert.rejects(send(), refused("insufficient_diamonds"));
     assert.equal(sent.length, 0);
     assert.equal(await received(), undefined);
+  });
+
+  describe("at the game table", () => {
+    let shown: string[][];
+    let seated: boolean;
+    const table = {
+      seatsBoth: async () => seated,
+      show: async (...gift: string[]) => { shown.push(gift); },
+    };
+    const sendAtTable = (change: Partial<GiftInput> = {}, at: GiftTable = table) => sendGift(
+      { senderUid: alice, recipientUid: bob, giftId: "heart", price: 5, messageId: "t1", roomId: "room1", ...change },
+      { firestore, messaging, table: at },
+    );
+    beforeEach(async () => {
+      shown = [];
+      seated = true;
+      await firestore.collection("friendships").doc(pairKey).delete();
+    });
+
+    it("reaches a stranger, once, without a chat or a push", async () => {
+      await Promise.all([sendAtTable(), sendAtTable()]);
+      // The table is gone by now, but this gift was already paid for.
+      seated = false;
+      await sendAtTable();
+      assert.equal(await diamonds(), 7);
+      assert.deepEqual(await received(), { heart: 1 });
+      assert.deepEqual(shown, [["room1", alice, bob, "heart"]]);
+      assert.equal((await firestore.collection("chats").doc(pairKey).get()).exists, false);
+      assert.equal(sent.length, 0);
+    });
+
+    it("costs nothing when somebody has left or is a bot", async () => {
+      seated = false;
+      await assert.rejects(sendAtTable(), refused("not_in_room"));
+      assert.equal(await diamonds(), 12);
+      assert.equal(await received(), undefined);
+      assert.deepEqual(shown, []);
+    });
+
+    it("counts even when the table cannot show it any more", async () => {
+      await sendAtTable({}, { ...table, show: async () => { throw new Error("room is gone"); } });
+      assert.equal(await diamonds(), 7);
+      assert.deepEqual(await received(), { heart: 1 });
+    });
   });
 
   it("delivers the gift even when the push fails", async () => {

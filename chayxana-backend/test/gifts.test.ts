@@ -44,6 +44,11 @@ describe("gift API", () => {
     assert.deepEqual(calls, [{ senderUid: "alice", ...gift }]);
   });
 
+  it("passes on the game room of a gift at the table", async () => {
+    assert.equal((await post({ ...gift, roomId: "room1" })).status, 200);
+    assert.deepEqual(calls, [{ senderUid: "alice", ...gift, roomId: "room1" }]);
+  });
+
   for (const token of ["", "wrong"]) {
     it(`rejects ${token ? "an invalid" : "a missing"} token`, async () => {
       assert.equal((await post(gift, { token })).status, 401);
@@ -51,7 +56,7 @@ describe("gift API", () => {
     });
   }
 
-  for (const change of [{ recipientUid: "alice" }, { recipientUid: "a/b" }, { giftId: 1 }, { price: "5" }, { messageId: "" }]) {
+  for (const change of [{ recipientUid: "alice" }, { recipientUid: "a/b" }, { giftId: 1 }, { price: "5" }, { messageId: "" }, { roomId: 7 }]) {
     it(`rejects ${JSON.stringify(change)}`, async () => {
       assert.equal((await post({ ...gift, ...change })).status, 400);
       assert.deepEqual(calls, []);

@@ -1,4 +1,6 @@
+import { matchMaker } from "colyseus";
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
+import { DOMINO365_ROOM_TYPE } from "../rooms/Domino365RoomListing.js";
 import { notifyChatMessage } from "./chatMessageNotifications.js";
 import { getFirebaseApp } from "./firebase.js";
 import { friendshipPairKey } from "./friendRequestNotifications.js";
@@ -21,6 +23,8 @@ export type GiftFailure =
   /** The app shows another price, so the player must not be charged. */
   | "price_changed"
   | "not_friends"
+  /** One of the two is not, or no longer, a real player at the table. */
+  | "not_in_room"
   | "insufficient_diamonds"
   /** The message ID already belongs to something else. */
   | "message_conflict";
@@ -40,18 +44,38 @@ export interface GiftInput {
   price: number;
   /** Chosen once by the app per gift, so that a retry is never charged twice. */
   messageId: string;
+  /** Set for a gift at the game table, where the two need not be friends. */
+  roomId?: string;
 }
 
+/** The game room, as far as gifts are concerned. */
+export interface GiftTable {
+  seatsBoth(roomId: string, senderUid: string, recipientUid: string): Promise<boolean>;
+  show(roomId: string, senderUid: string, recipientUid: string, giftId: string): Promise<void>;
+}
+
+const gameTable: GiftTable = {
+  async seatsBoth(roomId, senderUid, recipientUid) {
+    const [room] = await matchMaker.query({ roomId });
+    if (room?.name !== DOMINO365_ROOM_TYPE) return false;
+    return matchMaker.remoteRoomCall(roomId, "seatsBoth", [senderUid, recipientUid]);
+  },
+  async show(roomId, senderUid, recipientUid, giftId) {
+    await matchMaker.remoteRoomCall(roomId, "showGift", [senderUid, recipientUid, giftId]);
+  },
+};
+
 /**
- * Buys a gift for a friend: takes the diamonds and puts the gift into their
- * chat and onto the friend's profile, all or nothing. Clients cannot write such a message themselves, as
+ * Buys a gift: takes the diamonds and puts the gift onto the recipient's
+ * profile, all or nothing. A friend also gets it into the chat; at a game table
+ * everybody sees it instead. Clients cannot write such a message themselves, as
  * the Firestore rules reject the `giftId` field.
  */
 export async function sendGift(
   input: GiftInput,
-  dependencies: { firestore?: FirebaseFirestore.Firestore; messaging?: PushMessaging } = {},
+  dependencies: { firestore?: FirebaseFirestore.Firestore; messaging?: PushMessaging; table?: GiftTable } = {},
 ): Promise<void> {
-  const { senderUid, recipientUid, giftId, price, messageId } = input;
+  const { senderUid, recipientUid, giftId, price, messageId, roomId } = input;
   const gift = GIFTS.get(giftId);
   if (!gift) throw new GiftError("unknown_gift");
 
@@ -64,16 +88,23 @@ export async function sendGift(
   const receivedRef = firestore.collection("receivedGifts").doc(recipientUid);
   const debitRef = walletRef.collection("transactions").doc(`gift-${messageId}`);
 
-  await firestore.runTransaction(async (transaction) => {
+  const table = dependencies.table ?? gameTable;
+  const isSeated = roomId !== undefined && await table.seatsBoth(roomId, senderUid, recipientUid);
+
+  const isNew = await firestore.runTransaction(async (transaction): Promise<boolean> => {
     const [debit, message, friendship, wallet, chat] =
       await transaction.getAll(debitRef, messageRef, friendshipRef, walletRef, chatRef);
     if (debit.exists) {
-      if (debit.get("giftId") === giftId && debit.get("recipientUid") === recipientUid) return;
+      if (debit.get("giftId") === giftId && debit.get("recipientUid") === recipientUid) return false;
       throw new GiftError("message_conflict");
     }
     if (message.exists) throw new GiftError("message_conflict");
     if (price !== gift.price) throw new GiftError("price_changed");
-    if (friendship.get("status") !== "accepted") throw new GiftError("not_friends");
+    if (roomId !== undefined) {
+      if (!isSeated) throw new GiftError("not_in_room");
+    } else if (friendship.get("status") !== "accepted") {
+      throw new GiftError("not_friends");
+    }
     const diamonds: unknown = wallet.get("diamonds") ?? 0;
     if (typeof diamonds !== "number" || !Number.isSafeInteger(diamonds) || diamonds < 0) {
       throw new Error("Wallet is not available for a gift");
@@ -93,13 +124,15 @@ export async function sendGift(
       recipientUid,
       createdAt: timestamp,
     });
-    transaction.create(messageRef, { senderUid, text, giftId, createdAt: timestamp });
-    // Shown on the friend's profile, which every player may see.
+    // Shown on the recipient's profile, which every player may see.
     transaction.set(
       receivedRef,
       { counts: { [giftId]: FieldValue.increment(1) }, updatedAt: timestamp },
       { merge: true },
     );
+    if (roomId !== undefined) return true;
+
+    transaction.create(messageRef, { senderUid, text, giftId, createdAt: timestamp });
     const preview = {
       updatedAt: timestamp,
       lastMessageId: messageId,
@@ -116,7 +149,20 @@ export async function sendGift(
         ...preview,
       });
     }
+    return true;
   });
+
+  if (roomId !== undefined) {
+    // A repeated request was already shown.
+    if (!isNew) return;
+    try {
+      await table.show(roomId, senderUid, recipientUid, giftId);
+    } catch (error) {
+      // The game may have just ended; the gift is on the profile anyway.
+      console.error("Showing a gift failed:", error);
+    }
+    return;
+  }
 
   try {
     await notifyChatMessage({ senderUid, recipientUid, messageId }, dependencies);

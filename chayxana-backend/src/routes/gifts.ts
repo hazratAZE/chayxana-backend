@@ -38,14 +38,16 @@ export function registerGiftRoutes(app: Application, dependencies: GiftRouteDepe
     const giftId: unknown = request.body?.giftId;
     const price: unknown = request.body?.price;
     const messageId: unknown = request.body?.messageId;
+    const roomId: unknown = request.body?.roomId;
     if (!isDocumentId(recipientUid) || recipientUid === senderUid || typeof giftId !== "string" ||
-        typeof price !== "number" || !isDocumentId(messageId)) {
+        typeof price !== "number" || !isDocumentId(messageId) ||
+        (roomId !== undefined && !isDocumentId(roomId))) {
       response.status(400).json({ error: "Invalid gift" });
       return;
     }
 
     try {
-      await send({ senderUid, recipientUid, giftId, price, messageId });
+      await send({ senderUid, recipientUid, giftId, price, messageId, ...(isDocumentId(roomId) ? { roomId } : {}) });
       response.status(200).json({ sent: true });
     } catch (error) {
       if (error instanceof GiftError) {

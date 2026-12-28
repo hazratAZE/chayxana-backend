@@ -1,4 +1,5 @@
 import type { AppContent } from "./appContent.js";
+import { MINIMUM_AGE, SUPPORT_EMAIL } from "./publisher.js";
 
 export const tr: AppContent = {
   privacyPolicy: {
@@ -18,7 +19,9 @@ export const tr: AppContent = {
 
 Bu veriler uygulamanın özelliklerini çalıştırmak, hesabı ve oyun durumunu korumak, dolandırıcılığı önlemek, şikâyetleri incelemek ve hizmetin güvenilirliğini sağlamak için kullanılır. Firebase, Google Mobile Ads ve diğer hizmetlerin veri işlemesi kendi gizlilik koşullarına tabidir.
 
-Hesabınızı ve verilerinizi Profil bölümündeki "Hesabı sil" düğmesiyle kendiniz silebilirsiniz. Verilerinizle ilgili diğer talepler için uygulamanın resmî olarak yayınlandığı platformdaki geliştirici sayfasından bize ulaşın. Şifrenizi, SMS kodunuzu veya giriş anahtarınızı asla paylaşmayın.`,
+Çayxana ${MINIMUM_AGE} yaşından küçükler için değildir ve onlardan bilerek veri toplamayız. Daha küçük bir çocuğun hesap açtığını düşünüyorsanız ${SUPPORT_EMAIL} adresine yazın, hesabı sileriz.
+
+Hesabınızı ve verilerinizi Profil bölümündeki "Hesabı sil" düğmesiyle kendiniz silebilirsiniz. Verilerinizle ilgili diğer talepler için ${SUPPORT_EMAIL} adresine yazın. Şifrenizi, SMS kodunuzu veya giriş anahtarınızı asla paylaşmayın.`,
   },
   termsAndPrivacy: {
     title: "Kurallar ve gizlilik",
@@ -28,6 +31,7 @@ Hesabınızı ve verilerinizi Profil bölümündeki "Hesabı sil" düğmesiyle k
 
 2. Hesap
 
+• Uygulamayı kullanmak için en az ${MINIMUM_AGE} yaşında olmalısınız. Ülkenizin yasaları gerektiriyorsa ebeveyninizin izni de gerekir.
 • Oyuna misafir olarak veya Google hesabıyla girebilirsiniz.
 • Misafir hesabından çıkarsanız veya uygulamayı silerseniz o hesabı, bakiyesini ve arkadaşlarını geri getirmek mümkün olmayabilir.
 • Hesabınızın güvenliğinden siz sorumlusunuz. Şifrenizi, SMS kodunuzu veya giriş anahtarınızı kimseyle paylaşmayın.
@@ -84,7 +88,7 @@ Arkadaş davetlerini ve sistem bildirimlerini Ayarlar bölümünden kapatabilirs
 
 11. Verilerin silinmesi
 
-Profil bölümündeki "Hesabı sil" düğmesiyle hesabınızı istediğiniz zaman silebilirsiniz. Profil, bakiye, istatistikler, arkadaşlıklar, sohbetler (karşı tarafta da), aldığınız hediyeler, engellemeler ve şikâyet kayıtları kalıcı olarak silinir ve geri getirilemez. Yalnızca sizi göstermeyen oyun sonuçları ve başkalarının profilindeki hediye sayıları kalabilir. Diğer talepler için uygulamanın resmî olarak yayınlandığı platformdaki geliştirici sayfasından bize ulaşın.
+Profil bölümündeki "Hesabı sil" düğmesiyle hesabınızı istediğiniz zaman silebilirsiniz. Profil, bakiye, istatistikler, arkadaşlıklar, sohbetler (karşı tarafta da), aldığınız hediyeler, engellemeler ve şikâyet kayıtları kalıcı olarak silinir ve geri getirilemez. Yalnızca sizi göstermeyen oyun sonuçları ve başkalarının profilindeki hediye sayıları kalabilir. Diğer talepler için ${SUPPORT_EMAIL} adresine yazın.
 
 12. Değişiklikler ve sorumluluk
 
@@ -100,7 +104,7 @@ Oyun, ödüller ve bu kurallar güncellenebilir; güncel metin her zaman burada 
 • Oyunda bağlantınız kesildi: ekranın üstündeki süre dolmadan internete dönün, uygulama oyuna kendisi bağlanır.
 • Sizi rahatsız eden oyuncu: sohbette sağ üstteki menüden, oyun masasında oyuncuya dokunarak şikâyet edin. Engellemek için sohbet menüsünü veya oyuncu kartını, engeli kaldırmak için Ayarlar bölümünü kullanın.
 • Bakiye ve reklam ödülü: bakiye sayfasını yenileyin. Ödülün sunucuda onaylanması gecikebilir; aynı reklamı tekrar izlemeden önce bakiyenizi yeniden kontrol edin.
-• Sorun devam ederse uygulamanın resmî olarak yayınlandığı platformdaki geliştirici sayfasından bize ulaşın. Sorunun olduğu bölümü, ne zaman yaşandığını ve cihaz modelinizi ekleyin.
+• Sorun devam ederse ${SUPPORT_EMAIL} adresine yazın. Sorunun olduğu bölümü, ne zaman yaşandığını ve cihaz modelinizi ekleyin.
 
 Güvenliğiniz için şifrenizi, SMS doğrulama kodunuzu, Firebase giriş anahtarınızı ve ödeme bilgilerinizi kimseye göndermeyin.`,
   },

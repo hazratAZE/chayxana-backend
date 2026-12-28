@@ -130,6 +130,7 @@ describe("Domino 365 bot room", () => {
         "POST /api/games/invites",
         "POST /api/gifts",
         "POST /api/players/reports",
+        "/privacy",
         "/account-deletion",
         "DELETE /api/account",
       ]);

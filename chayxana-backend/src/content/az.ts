@@ -1,4 +1,5 @@
 import type { AppContent } from "./appContent.js";
+import { MINIMUM_AGE, SUPPORT_EMAIL } from "./publisher.js";
 
 // The original text; keep the other languages in step with it.
 export const az: AppContent = {
@@ -19,7 +20,9 @@ export const az: AppContent = {
 
 Bu məlumatlar tətbiqin funksiyalarını işlətmək, hesabı və oyun vəziyyətini qorumaq, fırıldaqçılığın qarşısını almaq, şikayətləri araşdırmaq və xidmətin etibarlılığını təmin etmək üçün istifadə olunur. Firebase, Google Mobile Ads və digər xidmətlərin məlumat emalı öz məxfilik şərtlərinə tabedir.
 
-Hesabınızı və məlumatlarınızı Profil bölməsində "Hesabı sil" düyməsi ilə özünüz silə bilərsiniz. Məlumatlarla bağlı başqa sorğular üçün tətbiqin rəsmi yayımlandığı platformadakı developer səhifəsindən müraciət edin. Heç vaxt şifrənizi, SMS kodunu və ya giriş tokenini paylaşmayın.`,
+Çayxana ${MINIMUM_AGE} yaşından kiçiklər üçün deyil və biz onlardan bilərəkdən məlumat toplamırıq. Daha kiçik uşağın hesab açdığını düşünürsünüzsə, ${SUPPORT_EMAIL} ünvanına yazın, hesabı silərik.
+
+Hesabınızı və məlumatlarınızı Profil bölməsində "Hesabı sil" düyməsi ilə özünüz silə bilərsiniz. Məlumatlarla bağlı başqa sorğular üçün ${SUPPORT_EMAIL} ünvanına yazın. Heç vaxt şifrənizi, SMS kodunu və ya giriş tokenini paylaşmayın.`,
   },
   termsAndPrivacy: {
     title: "Qaydalar və məxfilik",
@@ -29,6 +32,7 @@ Hesabınızı və məlumatlarınızı Profil bölməsində "Hesabı sil" düymə
 
 2. Hesab
 
+• Tətbiqdən istifadə etmək üçün ən azı ${MINIMUM_AGE} yaşınız olmalıdır. Ölkənizin qanunları tələb edirsə, valideyninizin icazəsi də lazımdır.
 • Oyuna qonaq kimi və ya Google hesabı ilə daxil ola bilərsiniz.
 • Qonaq hesabından çıxsanız və ya tətbiqi silsəniz, həmin hesabı, balansı və dostları bərpa etmək mümkün olmaya bilər.
 • Hesabınızın təhlükəsizliyinə siz cavabdehsiniz. Şifrənizi, SMS kodunu və ya giriş tokenini heç kimlə paylaşmayın.
@@ -85,7 +89,7 @@ Dostluq dəvəti və sistem bildirişlərini Ayarlar bölməsindən söndürə b
 
 11. Məlumatların silinməsi
 
-Profil bölməsində "Hesabı sil" düyməsi ilə hesabınızı istənilən vaxt silə bilərsiniz. Profil, balans, statistika, dostluqlar, söhbətlər (qarşı tərəfdə də), aldığınız hədiyyələr, bloklamalar və şikayət qeydləri həmişəlik silinir və bərpa olunmur. Yalnız oyunların sizi göstərməyən nəticələri və başqalarının profilindəki hədiyyə sayları qala bilər. Başqa sorğular üçün tətbiqin rəsmi yayımlandığı platformadakı developer səhifəsindən müraciət edin.
+Profil bölməsində "Hesabı sil" düyməsi ilə hesabınızı istənilən vaxt silə bilərsiniz. Profil, balans, statistika, dostluqlar, söhbətlər (qarşı tərəfdə də), aldığınız hədiyyələr, bloklamalar və şikayət qeydləri həmişəlik silinir və bərpa olunmur. Yalnız oyunların sizi göstərməyən nəticələri və başqalarının profilindəki hədiyyə sayları qala bilər. Başqa sorğular üçün ${SUPPORT_EMAIL} ünvanına yazın.
 
 12. Dəyişikliklər və məsuliyyət
 
@@ -101,7 +105,7 @@ Oyun, mükafatlar və bu qaydalar yenilənə bilər; aktual mətn həmişə bura
 • Oyunda bağlantınız kəsildi: ekranın yuxarısındakı vaxt bitməmiş internetə qayıdın, tətbiq oyuna özü qoşulur.
 • Sizi narahat edən oyunçu: söhbətdə sağ yuxarıdakı menyudan, oyun masasında oyunçuya toxunaraq şikayət edin. Bloklamaq üçün söhbət menyusundan və ya oyunçu kartından, blokdan çıxarmaq üçün Ayarlar bölməsindən istifadə edin.
 • Balans və reklam mükafatı: balans səhifəsini yeniləyin. Mükafat təsdiqi serverdən gecikə bilər; eyni reklamı təkrar izləməzdən əvvəl balansı yenidən yoxlayın.
-• Problem davam edirsə, tətbiqin rəsmi yayımlandığı platformadakı developer səhifəsindən müraciət edin. Müraciətə problem olan bölməni, baş verdiyi vaxtı və cihaz modelini əlavə edin.
+• Problem davam edirsə, ${SUPPORT_EMAIL} ünvanına yazın. Müraciətə problem olan bölməni, baş verdiyi vaxtı və cihaz modelini əlavə edin.
 
 Təhlükəsizliyiniz üçün şifrə, SMS təsdiq kodu, Firebase giriş tokeni və ödəniş məlumatlarını heç kimə göndərməyin.`,
   },

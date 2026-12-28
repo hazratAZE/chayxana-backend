@@ -1,4 +1,5 @@
 import type { AppContent } from "./appContent.js";
+import { MINIMUM_AGE, SUPPORT_EMAIL } from "./publisher.js";
 
 export const en: AppContent = {
   privacyPolicy: {
@@ -18,7 +19,9 @@ export const en: AppContent = {
 
 This data is used to run the features of the app, to protect your account and the state of the game, to prevent fraud, to look into reports and to keep the service reliable. Data processing by Firebase, Google Mobile Ads and other services is subject to their own privacy terms.
 
-You can delete your account and your data yourself with "Delete account" in the Profile section. For other requests about your data, contact us through the developer page on the platform where the app is officially published. Never share your password, SMS code or sign-in token.`,
+Çayxana is not meant for children under ${MINIMUM_AGE}, and we do not knowingly collect data from them. If you believe that a younger child has opened an account, write to ${SUPPORT_EMAIL} and we will delete it.
+
+You can delete your account and your data yourself with "Delete account" in the Profile section. For other requests about your data, write to ${SUPPORT_EMAIL}. Never share your password, SMS code or sign-in token.`,
   },
   termsAndPrivacy: {
     title: "Terms and privacy",
@@ -28,6 +31,7 @@ You can delete your account and your data yourself with "Delete account" in the 
 
 2. Account
 
+• You must be at least ${MINIMUM_AGE} years old to use the app. Where the law of your country requires it, you also need the permission of a parent.
 • You can play as a guest or sign in with a Google account.
 • If you sign out of a guest account or uninstall the app, it may be impossible to recover that account, its balance and its friends.
 • You are responsible for the security of your account. Do not share your password, SMS code or sign-in token with anyone.
@@ -84,7 +88,7 @@ You can turn off friend invitations and system notifications in the Settings. Al
 
 11. Deleting your data
 
-You can delete your account at any time with "Delete account" in the Profile section. Your profile, balance, statistics, friendships, chats (for the other person as well), received gifts, blocks and reports are deleted permanently and cannot be recovered. Only game results and the number of gifts on the profiles of others, which do not identify you, may remain. For other requests, contact us through the developer page on the platform where the app is officially published.
+You can delete your account at any time with "Delete account" in the Profile section. Your profile, balance, statistics, friendships, chats (for the other person as well), received gifts, blocks and reports are deleted permanently and cannot be recovered. Only game results and the number of gifts on the profiles of others, which do not identify you, may remain. For other requests, write to ${SUPPORT_EMAIL}.
 
 12. Changes and liability
 
@@ -100,7 +104,7 @@ The game, the rewards and these rules may be updated; the current text is always
 • Your connection dropped during a game: get back online before the time at the top of the screen runs out, and the app rejoins the game by itself.
 • A player bothers you: report them from the menu at the top right of the chat, or by tapping them at the game table. To block them, use the chat menu or their player card; to unblock them, use the Settings.
 • Balance and ad rewards: refresh the balance page. The server may confirm a reward with a delay; check your balance again before watching the same ad once more.
-• If the problem continues, contact us through the developer page on the platform where the app is officially published. Please include the section with the problem, the time it happened and your device model.
+• If the problem continues, write to ${SUPPORT_EMAIL}. Please include the section with the problem, the time it happened and your device model.
 
 For your safety, never send anyone your password, SMS verification code, Firebase sign-in token or payment details.`,
   },

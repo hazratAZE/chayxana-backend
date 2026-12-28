@@ -4,6 +4,8 @@ import express from "express";
 import type { Server } from "node:http";
 import { afterEach, beforeEach, describe, it } from "mocha";
 import { registerAccountRoutes } from "../src/routes/account.js";
+import { APP_CONTENT } from "../src/content/appContent.js";
+import { MINIMUM_AGE, SUPPORT_EMAIL } from "../src/content/publisher.js";
 import { deleteAccount } from "../src/services/accountDeletion.js";
 
 describe("DELETE /api/account", () => {
@@ -98,11 +100,11 @@ describe("DELETE /api/account", () => {
       assert.deepEqual(removed, []);
     });
 
-    it("names the support address only when a valid one is set", async () => {
+    it("names the support address, and never a damaged one", async () => {
       delete process.env.SUPPORT_EMAIL;
       for (const lang of ["az", "en", "tr"]) {
         const html = await open(`?lang=${lang}`);
-        assert.ok(!html.includes("mailto:") && !html.includes("{email}"));
+        assert.ok(html.includes(`href="mailto:${SUPPORT_EMAIL}"`) && !html.includes("{email}"));
       }
       process.env.SUPPORT_EMAIL = "support@example.com";
       for (const lang of ["az", "en", "tr"]) {
@@ -112,6 +114,27 @@ describe("DELETE /api/account", () => {
       }
       process.env.SUPPORT_EMAIL = 'x@y"><b>';
       assert.ok(!(await open()).includes("<b>"));
+    });
+
+    it("shows the privacy texts of the app as a page for the stores", async () => {
+      const text = (html: string) => html.replace(/<[^>]+>/g, "").replace(/&#(\d+);/g, (_, code) => String.fromCharCode(code));
+      for (const [code, content] of Object.entries(APP_CONTENT)) {
+        const response = await fetch(`${page.replace("/account-deletion", "/privacy")}?lang=${code}`);
+        assert.equal(response.status, 200);
+        const html = await response.text();
+        assert.equal(language(html), code);
+        assert.ok(html.includes(`href="mailto:${SUPPORT_EMAIL}"`));
+        assert.ok(html.includes(`href="/account-deletion?lang=${code}"`));
+        assert.equal((html.match(/<h2>/g) ?? []).length, 12);
+        const shown = text(html);
+        for (const { body } of [content.privacyPolicy, content.termsAndPrivacy]) {
+          assert.ok(body.includes(`${MINIMUM_AGE}`), code);
+          for (const line of body.split("\n")) assert.ok(shown.includes(line.replace(/^• /, "")), line);
+        }
+      }
+      // English for everybody else.
+      const other = await fetch(page.replace("/account-deletion", "/privacy"), { headers: { "Accept-Language": "de" } });
+      assert.equal(language(await other.text()), "en");
     });
   });
 

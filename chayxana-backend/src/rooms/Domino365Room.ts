@@ -518,10 +518,10 @@ export class Domino365Room extends Room<{
     return this.settleStake(sessionId, "refund");
   }
 
-  /** Mərc yalnız bir dəfə bağlanır: ya geri qaytarılır, ya da uduş ödənilir. */
+  /** Mərc yalnız bir dəfə bağlanır: geri qaytarılır, uduşu ödənilir və ya itirilir. */
   private settleStake(
     sessionId: string,
-    action: "refund" | "payPrize"
+    action: "refund" | "payPrize" | "forfeit"
   ): Promise<void> {
     const stake = this.openStakes.get(sessionId);
     if (!stake) return Promise.resolve();
@@ -534,7 +534,7 @@ export class Domino365Room extends Room<{
 
   private async runSettlement(
     stake: RoomStake,
-    action: "refund" | "payPrize"
+    action: "refund" | "payPrize" | "forfeit"
   ): Promise<void> {
     for (let attempt = 1; attempt <= 3; attempt++) {
       try {
@@ -560,7 +560,9 @@ export class Domino365Room extends Room<{
         void this.settleStake(player.playerId, "payPrize");
       }
     }
-    this.openStakes.clear();
+    for (const sessionId of [...this.openStakes.keys()]) {
+      void this.settleStake(sessionId, "forfeit");
+    }
   }
 
   // Server yenilənəndə yarımçıq qalan oyuna görə heç kim pul itirməsin.
@@ -697,7 +699,7 @@ export class Domino365Room extends Room<{
 
     const leftName = player.name;
     // Mərc bankda qalır, amma uduş artıq bu oyunçuya ödənilmir.
-    this.openStakes.delete(player.sessionId);
+    void this.settleStake(player.sessionId, "forfeit");
     this.playerUids.delete(player.sessionId);
 
     // playerId dəyişmir: oyunun daxili vəziyyəti oyunçunu onunla tanıyır.

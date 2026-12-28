@@ -8,7 +8,7 @@ import {
   readyUp,
   resetMockAuth,
   resetMockLedger,
-  testBalances,
+  testBalances, testForfeits,
   testLevels,
 } from "./testServer.js";
 
@@ -111,6 +111,8 @@ describe("Domino 365 room stakes", () => {
     await waitFor(() => prize !== undefined);
     assert.equal(prize, 200);
     assert.deepEqual(balances("a", "b", "c", "d"), [200, 0, 200, 0]);
+    // Closed, so that a crash later on does not give them back.
+    assert.deepEqual(testForfeits, ["uid-b", "uid-d"]);
 
     await Promise.all(clients.map((client) => client.leave()));
     assert.deepEqual(balances("a", "b", "c", "d"), [200, 0, 200, 0]);
@@ -240,6 +242,7 @@ describe("Domino 365 room stakes", () => {
     (room as any).allowReconnection = (client: any) => allow(client, 0.1);
     await clients[0].leave(false);
     await waitFor(() => room.state.players[0].isBot);
+    assert.equal(testForfeits.length, 1);
     assert.equal(room.state.status, "playing");
   });
 
@@ -283,7 +286,7 @@ describe("Domino 365 room stakes", () => {
         await new Promise((resolve) => setTimeout(resolve, 100));
       },
       refund: async () => true,
-      payPrize: async () => true,
+      payPrize: async () => true, forfeit: async () => {},
     });
     const room = await colyseus.createRoom<Domino365RoomState>("domino365", { stake: 100 });
     const results = await Promise.allSettled([join(room, "same"), join(room, "same")]);
@@ -297,7 +300,7 @@ describe("Domino 365 room stakes", () => {
     setStakeLedger({
       charge: async () => { throw new Error("deadline exceeded"); },
       refund: async ({ uid }) => { refunded.push(uid); return true; },
-      payPrize: async () => true,
+      payPrize: async () => true, forfeit: async () => {},
     });
     const room = await colyseus.createRoom<Domino365RoomState>("domino365", { stake: 100 });
     await assert.rejects(() => join(room, "unlucky"), /Stake could not be charged/);

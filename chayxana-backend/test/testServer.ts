@@ -17,7 +17,11 @@ setPlayerLevelLoader(async (uid) => testLevels.get(uid) ?? 1);
 export const testBalances = new Map<string, number>();
 const balanceOf = (uid: string) => testBalances.get(uid) ?? 1_000_000;
 
+/** Who lost the stake, in this order. */
+export const testForfeits: string[] = [];
+
 export function resetMockLedger(): void {
+  testForfeits.length = 0;
   testBalances.clear();
   testLevels.clear();
   setStakeLedger({
@@ -29,6 +33,7 @@ export function resetMockLedger(): void {
       testBalances.set(uid, balanceOf(uid) + amount);
       return true;
     },
+    forfeit: async (stake: RoomStake) => { testForfeits.push(stake.uid); },
     payPrize: async ({ uid, amount }: RoomStake) => {
       testBalances.set(uid, balanceOf(uid) + prizePerWinner(amount));
       return true;

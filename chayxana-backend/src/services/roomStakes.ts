@@ -1,8 +1,18 @@
+import { randomUUID } from "node:crypto";
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
 import { initializeWallet, type WalletDatabaseLike } from "./wallet.js";
 
 /** Sent to clients as the join error message, so Flutter can recognise it. */
 export const INSUFFICIENT_BALANCE = "INSUFFICIENT_BALANCE";
+
+/**
+ * One document for every stake whose game is still open. When a server dies
+ * without a word, `stakeRecovery.ts` finds here what has to be given back.
+ */
+export const OPEN_STAKES = "openStakes";
+
+/** Tells the stakes of this process from those of others, also after a restart. */
+export const GAME_SERVER_ID = randomUUID();
 
 export class InsufficientBalanceError extends Error {
   constructor() {
@@ -24,6 +34,8 @@ export interface StakeLedger {
   refund(stake: RoomStake): Promise<boolean>;
   /** Pays a winner; returns false when the seat was already settled. */
   payPrize(stake: RoomStake): Promise<boolean>;
+  /** The stake is lost: by the game, or by leaving it. */
+  forfeit(stake: RoomStake): Promise<void>;
 }
 
 interface SnapshotLike {
@@ -39,6 +51,7 @@ interface TransactionLike {
   get(reference: DocumentReferenceLike): Promise<SnapshotLike>;
   create(reference: DocumentReferenceLike, data: Record<string, unknown>): void;
   update(reference: DocumentReferenceLike, data: Record<string, unknown>): void;
+  delete(reference: DocumentReferenceLike): void;
 }
 
 export interface StakeDatabaseLike {
@@ -57,6 +70,7 @@ function references(stake: RoomStake, database: StakeDatabaseLike) {
   return {
     wallet,
     debit: transactions.doc(id),
+    open: database.collection(OPEN_STAKES).doc(id),
     settlement: transactions.doc(`${id}-settlement`),
   };
 }
@@ -74,6 +88,7 @@ export async function chargeRoomStake(
   stake: RoomStake,
   database: StakeDatabaseLike = getFirestore() as unknown as StakeDatabaseLike,
   serverTimestamp: () => unknown = () => FieldValue.serverTimestamp(),
+  serverId: string = GAME_SERVER_ID,
 ): Promise<void> {
   const refs = references(stake, database);
   // Covers a first login whose wallet request has not succeeded yet.
@@ -104,6 +119,14 @@ export async function chargeRoomStake(
       roomId: stake.roomId,
       createdAt: timestamp,
     });
+    transaction.create(refs.open, {
+      uid: stake.uid,
+      roomId: stake.roomId,
+      sessionId: stake.sessionId,
+      amount: stake.amount,
+      serverId,
+      createdAt: timestamp,
+    });
   });
 }
 
@@ -125,6 +148,7 @@ async function settleRoomStake(
       transaction.get(refs.debit),
       transaction.get(refs.settlement),
     ]);
+    transaction.delete(refs.open);
     if (!debit.exists || settlement.exists) return false;
 
     const timestamp = serverTimestamp();
@@ -163,6 +187,17 @@ export function prizePerWinner(stakeAmount: number): number {
   return (stakeAmount * 4) / 2;
 }
 
+/** Closes a lost stake, so that a later crash does not give it back. */
+export function forfeitRoomStake(
+  stake: RoomStake,
+  database: StakeDatabaseLike = getFirestore() as unknown as StakeDatabaseLike,
+): Promise<void> {
+  const refs = references(stake, database);
+  return database.runTransaction(async (transaction) => {
+    transaction.delete(refs.open);
+  });
+}
+
 /** Pays one winner's half of the pot. */
 export function payRoomPrize(
   stake: RoomStake,
@@ -178,6 +213,7 @@ const firestoreLedger: StakeLedger = {
   charge: (stake) => chargeRoomStake(stake),
   refund: (stake) => refundRoomStake(stake),
   payPrize: (stake) => payRoomPrize(stake),
+  forfeit: (stake) => forfeitRoomStake(stake),
 };
 let customLedger: StakeLedger | null = null;
 

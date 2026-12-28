@@ -1,6 +1,7 @@
 import type { Auth } from "firebase-admin/auth";
 import { FieldValue, getFirestore, type Firestore } from "firebase-admin/firestore";
 import { getFirebaseAuth } from "./firebase.js";
+import { OPEN_STAKES } from "./roomStakes.js";
 import { WEEKLY_PLAYERS, WEEKLY_STATS } from "./gameWeek.js";
 
 /**
@@ -56,8 +57,9 @@ async function deleteSharedDocuments(uid: string, firestore: Firestore): Promise
 
 /** Records the server keeps by ID: ad attempts, complaints, and results of other players too. */
 async function deleteServerRecords(uid: string, firestore: Firestore): Promise<void> {
-  const [claims, reportsBy, reportsAbout, results] = await Promise.all([
+  const [claims, stakes, reportsBy, reportsAbout, results] = await Promise.all([
     firestore.collection("rewardedAdClaims").where("uid", "==", uid).get(),
+    firestore.collection(OPEN_STAKES).where("uid", "==", uid).get(),
     firestore.collection("playerReports").where("reporterUid", "==", uid).get(),
     firestore.collection("playerReports").where("reportedUid", "==", uid).get(),
     firestore.collection("domino365GameResults")
@@ -65,7 +67,7 @@ async function deleteServerRecords(uid: string, firestore: Firestore): Promise<v
   ]);
   const writer = firestore.bulkWriter();
   const writes = [
-    ...[claims, reportsBy, reportsAbout].flatMap((records) =>
+    ...[claims, stakes, reportsBy, reportsAbout].flatMap((records) =>
       records.docs.map((record) => writer.delete(record.ref))),
     ...results.docs.map((result) =>
       writer.update(result.ref, { participantUids: FieldValue.arrayRemove(uid) })),

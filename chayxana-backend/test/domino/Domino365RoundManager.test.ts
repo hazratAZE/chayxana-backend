@@ -180,6 +180,28 @@ describe("Domino365RoundManager", () => {
     assert.equal(result.bothTeamsReachedTarget, true);
   });
 
+  for (const [A, B, winner] of [
+    [365, 370, null],
+    [370, 365, null],
+    [365, 360, null],
+    [365, 355, "A"],
+    [365, 375, "B"],
+    [360, 200, null],
+    [500, 495, null],
+  ] as const) {
+    it(`should ${winner ? `let ${winner} win` : "continue"} at ${A}:${B}`, () => {
+      const input = createInput(
+        [player("p1", "A", []), player("p2", "A", []), player("p3", "B", []), player("p4", "B", [])],
+        { type: "player_finished", playerId: "p1" },
+        { A, B },
+        true
+      );
+      const result = settleDomino365Round(input);
+      assert.equal(result.sessionEnded, winner !== null);
+      assert.equal(result.sessionWinnerTeamId, winner);
+    });
+  }
+
   it("should award the higher-scoring team when both teams reach 365", () => {
     const input = createInput(
       [
@@ -189,7 +211,7 @@ describe("Domino365RoundManager", () => {
         player("p4", "B", []),
       ],
       { type: "player_finished", playerId: "p1" },
-      { A: 405, B: 400 },
+      { A: 410, B: 400 },
       true
     );
 

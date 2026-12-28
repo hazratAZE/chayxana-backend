@@ -7,8 +7,13 @@ export interface Domino365ScoreResult {
   reason: "opening" | "multiple_of_five" | "no_score";
 }
 
+/**
+ * In endgame mode (a team started the round with 300 points or more) the
+ * opening tile brings nothing, not even 5-5 or 0-5.
+ */
 export function calculateDomino365MoveScore(
-  board: Domino365Board
+  board: Domino365Board,
+  endgameMode = false
 ): Domino365ScoreResult {
   if (board.tiles.length === 0) {
     throw new Error("Cannot calculate score for an empty board");
@@ -19,6 +24,10 @@ export function calculateDomino365MoveScore(
   // Special opening rules
   if (board.tiles.length === 1) {
     const firstTile = board.tiles[0].tile;
+
+    if (endgameMode) {
+      return { points: 0, openEndsTotal, reason: "no_score" };
+    }
 
     if (
       (firstTile.left === 0 && firstTile.right === 5) ||

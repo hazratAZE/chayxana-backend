@@ -64,7 +64,7 @@ Colyseus State serverdən bütün oyunçulara avtomatik sinxronlaşdırılır (s
 | `currentPlayerId` | `string` | `""` | Cari oyuncunun `playerId`-si; insan ucun `sessionId` ile eynidir, bot ucun bot `playerId`-sidir. |
 | `roundNumber` | `number` | `1` | Cari raundun nömrəsi (1-dən başlayır) |
 | `consecutivePasses` | `number` | `0` | Ardıcıl edilmiş pasların sayı (4-ə çatarsa, raund bloklanır) |
-| `endgameMode` | `boolean` | `false` | Komandalardan hər hansı biri 300 xala çatdıqda `true` olur (əl sonu bonus xallarını ləğv edir) |
+| `endgameMode` | `boolean` | `false` | Komandalardan hər hansı biri 300 xala çatdıqda `true` olur (əl sonu bonus xallarını və raundu açan 5-5 / 0-5 daşının xalını ləğv edir) |
 | `spinnerActive` | `boolean` | `false` | Masada spinner daşının 4 qolunun da açıq olub-olmadığını bildirir |
 | `spinnerTileId` | `string` | `""` | Spinner olan cüt daşın ID-si |
 | `spinnerValue` | `number` | `-1` | Spinner daşının xalı (məs: 5-5 üçün 5) |
@@ -348,7 +348,7 @@ Oyun yadda saxlanandan sonra (`game_finished`-dən dərhal sonra) hər oyunçuya
 - `coinsAwarded`: yeni səviyyənin mükafatı (50, hər 10-cu səviyyədə 250); səviyyə artmayıbsa `0`. Məbləğ artıq cüzdana yazılıb (`reason: "level_reward"`).
 
 #### `game_finished` (`Domino365Room.ts:571-575`)
-Komandalardan biri 365 xala çatdıqda və oyun yekunlaşdıqda yayımlanır.
+Raund bitəndə komandalardan birinin ən azı 365 xalı və rəqibdən ən azı 10 xal üstünlüyü olduqda yayımlanır. Fərq 10-dan azdırsa, oyun yeni raundla davam edir.
 ```json
 {
   "winnerTeamId": "A",
@@ -411,7 +411,7 @@ stateDiagram-v2
     
     playing --> round_ended: Oyunçunun daşları bitir və ya 4 ardıcıl pas
     round_ended --> playing: domino365 room: 4 real users ready; domino365-bots: 2 real users ready (bots ready automatically)
-    round_ended --> finished: Komandalardan biri 365 xala çatdıqda
+    round_ended --> finished: Komandalardan biri 365 xala çatıb ən azı 10 xal öndə olduqda
     
     playing --> playing: Oyunçu çıxdıqda yerinə bot keçir
     playing --> abandoned: Gerçək oyunçu qalmadıqda və ya server söndükdə

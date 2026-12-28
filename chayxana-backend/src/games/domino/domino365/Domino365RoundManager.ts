@@ -151,6 +151,9 @@ function validateInput(input: Domino365RoundInput): void {
   }
 }
 
+/** How far ahead a team with 365 points or more must be to win the match. */
+const WINNING_LEAD = 10;
+
 export function settleDomino365Round(
   input: Domino365RoundInput
 ): Domino365RoundResult {
@@ -234,11 +237,11 @@ export function settleDomino365Round(
   const bothTeamsReachedTarget =
     teamAReachedTarget && teamBReachedTarget;
 
-  // If both teams reach 365 in the same round, only a higher score wins.
-  // A tie remains an active match and proceeds to another ready-gated round.
+  // 365 points alone do not win: the leader must be at least 10 points ahead.
+  // Otherwise the match proceeds to another ready-gated round.
   const sessionEnded =
     (teamAReachedTarget || teamBReachedTarget) &&
-    (!bothTeamsReachedTarget || scores.A !== scores.B);
+    Math.abs(scores.A - scores.B) >= WINNING_LEAD;
 
   let sessionWinnerTeamId: Domino365TeamId | null = null;
 

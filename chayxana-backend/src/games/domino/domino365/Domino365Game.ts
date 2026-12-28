@@ -268,7 +268,10 @@ export function playDomino365GameTile(
         : [...player.hand],
   }));
 
-  const scoreResult = calculateDomino365MoveScore(nextBoard);
+  const scoreResult = calculateDomino365MoveScore(
+    nextBoard,
+    game.endgameMode
+  );
 
   const nextScores = {
     ...game.scores,

@@ -57,6 +57,19 @@ describe("Domino365Scoring", () => {
     assert.equal(result.reason, "opening");
   });
 
+  it("should award nothing for any opening tile in endgame mode", () => {
+    for (const [left, right] of [[5, 5], [0, 5], [2, 3]]) {
+      const board = placeDomino365Tile(createDomino365Board(), { id: `${left}-${right}`, left, right });
+      assert.equal(calculateDomino365MoveScore(board, true).points, 0);
+    }
+  });
+
+  it("should still award points for later moves in endgame mode", () => {
+    let board = placeDomino365Tile(createDomino365Board(), { id: "5-5", left: 5, right: 5 });
+    board = placeDomino365Tile(board, { id: "0-5", left: 0, right: 5 }, board.openEnds[0].id);
+    assert.equal(calculateDomino365MoveScore(board, true).points, 10);
+  });
+
   it("should not award opening points for 2-3", () => {
     let board = createDomino365Board();
 

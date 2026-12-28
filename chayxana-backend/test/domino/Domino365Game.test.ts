@@ -52,7 +52,7 @@ function makeRoundEnded(
     endReason,
     endgameMode: game.endgameMode,
   });
-  return { ...game, players, status: "round_ended", roundResult };
+  return { ...game, players, status: "round_ended", endgameMode: roundResult.endgameMode, roundResult };
 }
 
 function assertCompleteDominoInventory(game: Domino365GameState): void {
@@ -404,6 +404,23 @@ describe("Domino365Game", () => {
     assert.equal(chooseDomino365BotMove(game!)?.tileId, "2-3");
     assert.equal(findFirstPlayableDomino365Move(game!.board, bot.hand, true)?.tileId, "2-3");
   });
+
+  for (const [scores, points] of [[{ A: 295, B: 290 }, 10], [{ A: 300, B: 100 }, 0], [{ A: 100, B: 340 }, 0]] as const) {
+    it(`opening a round with 5-5 at ${scores.A}:${scores.B} brings ${points} points`, () => {
+      const first = createDomino365Game(setup);
+      let game = startNextDomino365Round(makeRoundEnded({ ...first, scores }));
+      const fives = tile(5, 5);
+      game = {
+        ...game,
+        players: game.players.map((player, index) =>
+          index === game.currentPlayerIndex ? { ...player, hand: [fives, tile(1, 2)] } : player),
+      };
+      const { playerId, teamId } = getDomino365CurrentPlayer(game);
+      const next = playDomino365GameTile(game, playerId, fives.id);
+      assert.equal(next.lastMoveScore?.points, points);
+      assert.equal(next.scores[teamId], scores[teamId] + points);
+    });
+  }
 
   it("should preserve endgame mode between rounds", () => {
     let game = createDomino365Game(setup, () => 0);

@@ -23,7 +23,10 @@ export type GiftFailure =
   /** The app shows another price, so the player must not be charged. */
   | "price_changed"
   | "not_friends"
-  /** One of the two is not, or no longer, a real player at the table. */
+  /**
+   * One of the two is not, or no longer, a real player at the table. Also said
+   * after a block, which the blocked player shall not find out.
+   */
   | "not_in_room"
   | "insufficient_diamonds"
   /** The message ID already belongs to something else. */
@@ -75,6 +78,15 @@ function sumOfGifts(counts: Record<string, number> | undefined): { total: number
   return { total, value };
 }
 
+/** Written by the app; see /blocks in its Firestore rules. */
+async function isBlockedBetween(
+  firestore: FirebaseFirestore.Firestore, first: string, second: string,
+): Promise<boolean> {
+  const blocks = firestore.collection("blocks");
+  const found = await firestore.getAll(blocks.doc(`${first}_${second}`), blocks.doc(`${second}_${first}`));
+  return found.some((block) => block.exists);
+}
+
 /**
  * Buys a gift: takes the diamonds and puts the gift onto the recipient's
  * profile, all or nothing. A friend also gets it into the chat; at a game table
@@ -99,7 +111,9 @@ export async function sendGift(
   const debitRef = walletRef.collection("transactions").doc(`gift-${messageId}`);
 
   const table = dependencies.table ?? gameTable;
-  const isSeated = roomId !== undefined && await table.seatsBoth(roomId, senderUid, recipientUid);
+  const canReceive = roomId !== undefined &&
+    await table.seatsBoth(roomId, senderUid, recipientUid) &&
+    !await isBlockedBetween(firestore, senderUid, recipientUid);
 
   const isNew = await firestore.runTransaction(async (transaction): Promise<boolean> => {
     const [debit, message, friendship, wallet, chat, received] =
@@ -111,7 +125,7 @@ export async function sendGift(
     if (message.exists) throw new GiftError("message_conflict");
     if (price !== gift.price) throw new GiftError("price_changed");
     if (roomId !== undefined) {
-      if (!isSeated) throw new GiftError("not_in_room");
+      if (!canReceive) throw new GiftError("not_in_room");
     } else if (friendship.get("status") !== "accepted") {
       throw new GiftError("not_friends");
     }

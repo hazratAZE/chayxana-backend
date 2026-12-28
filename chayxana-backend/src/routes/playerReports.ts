@@ -42,13 +42,14 @@ export function registerPlayerReportRoutes(
     const reportedUid: unknown = request.body?.reportedUid;
     const roomId: unknown = request.body?.roomId;
     const reason = REPORT_REASONS.find((known) => known === request.body?.reason);
-    if (!isDocumentId(reportedUid) || reportedUid === reporterUid || !isDocumentId(roomId) || !reason) {
+    if (!isDocumentId(reportedUid) || reportedUid === reporterUid || !reason ||
+        (roomId !== undefined && !isDocumentId(roomId))) {
       response.status(400).json({ error: "Invalid report" });
       return;
     }
 
     try {
-      await report({ reporterUid, reportedUid, roomId, reason });
+      await report({ reporterUid, reportedUid, reason, ...(isDocumentId(roomId) ? { roomId } : {}) });
       response.status(200).json({ reported: true });
     } catch (error) {
       if (error instanceof NotAtTableError) {

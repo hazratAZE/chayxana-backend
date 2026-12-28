@@ -44,6 +44,11 @@ describe("player report API", () => {
     assert.deepEqual(calls, [{ reporterUid: "alice", ...valid }]);
   });
 
+  it("takes a report about a chat, which has no room", async () => {
+    assert.equal((await post({ reportedUid: "bob", reason: "spam" })).status, 200);
+    assert.deepEqual(calls, [{ reporterUid: "alice", reportedUid: "bob", reason: "spam" }]);
+  });
+
   for (const token of ["", "wrong"]) {
     it(`rejects ${token ? "an invalid" : "a missing"} token`, async () => {
       assert.equal((await post(valid, { token })).status, 401);

@@ -55,19 +55,21 @@ async function deleteSharedDocuments(uid: string, firestore: Firestore): Promise
   }
 }
 
-/** Records the server keeps by ID: ad attempts, complaints, and results of other players too. */
+/** Records the server keeps by ID: ad attempts, complaints, blocks, and results of other players too. */
 async function deleteServerRecords(uid: string, firestore: Firestore): Promise<void> {
-  const [claims, stakes, reportsBy, reportsAbout, results] = await Promise.all([
+  const [claims, stakes, reportsBy, reportsAbout, blocksBy, blocksOf, results] = await Promise.all([
     firestore.collection("rewardedAdClaims").where("uid", "==", uid).get(),
     firestore.collection(OPEN_STAKES).where("uid", "==", uid).get(),
     firestore.collection("playerReports").where("reporterUid", "==", uid).get(),
     firestore.collection("playerReports").where("reportedUid", "==", uid).get(),
+    firestore.collection("blocks").where("blockerUid", "==", uid).get(),
+    firestore.collection("blocks").where("blockedUid", "==", uid).get(),
     firestore.collection("domino365GameResults")
       .where("participantUids", "array-contains", uid).get(),
   ]);
   const writer = firestore.bulkWriter();
   const writes = [
-    ...[claims, stakes, reportsBy, reportsAbout].flatMap((records) =>
+    ...[claims, stakes, reportsBy, reportsAbout, blocksBy, blocksOf].flatMap((records) =>
       records.docs.map((record) => writer.delete(record.ref))),
     ...results.docs.map((result) =>
       writer.update(result.ref, { participantUids: FieldValue.arrayRemove(uid) })),

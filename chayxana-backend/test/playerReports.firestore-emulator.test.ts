@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { deleteApp, initializeApp, type App } from "firebase-admin/app";
 import { getFirestore, type Firestore } from "firebase-admin/firestore";
 import { after, before, describe, it } from "mocha";
+import { friendshipPairKey } from "../src/services/friendRequestNotifications.js";
 import { NotAtTableError, reportPlayer, type ReportReason } from "../src/services/playerReports.js";
 
 const emulatorHost = process.env.FIRESTORE_EMULATOR_HOST;
@@ -36,5 +37,18 @@ emulatorDescribe("player reports (Firestore emulator)", () => {
     assert.equal(only.get("reason"), "cheating");
     assert.equal(only.get("reporterUid"), reporterUid);
     assert.equal(only.get("reportedName"), "Bob");
+  });
+
+  it("takes reports about a chat only from its two members, once a day", async () => {
+    const [reporterUid, reportedUid] = [randomUUID(), randomUUID()];
+    const report = (reason: ReportReason) => reportPlayer({ reporterUid, reportedUid, reason }, { firestore });
+    await assert.rejects(report("spam"), NotAtTableError);
+    const chatId = friendshipPairKey(reporterUid, reportedUid);
+    await firestore.collection("chats").doc(chatId).set({ memberUids: [reporterUid, reportedUid].sort() });
+    await report("spam");
+    await report("insult");
+    const { docs } = await firestore.collection("playerReports").where("reportedUid", "==", reportedUid).get();
+    assert.equal(docs.length, 1);
+    assert.deepEqual([docs[0].get("reason"), docs[0].get("chatId"), docs[0].get("roomId")], ["insult", chatId, undefined]);
   });
 });

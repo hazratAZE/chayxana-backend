@@ -180,6 +180,16 @@ emulatorDescribe("gifts (Firestore emulator)", () => {
       assert.deepEqual(shown, []);
     });
 
+    it("is refused in both directions after a block, for free", async () => {
+      for (const id of [`${bob}_${alice}`, `${alice}_${bob}`]) {
+        await firestore.doc(`blocks/${id}`).set({});
+        await assert.rejects(sendAtTable(), refused("not_in_room"));
+        await firestore.doc(`blocks/${id}`).delete();
+      }
+      assert.equal(await diamonds(), 12);
+      await sendAtTable();
+    });
+
     it("counts even when the table cannot show it any more", async () => {
       await sendAtTable({}, { ...table, show: async () => { throw new Error("room is gone"); } });
       assert.equal(await diamonds(), 7);

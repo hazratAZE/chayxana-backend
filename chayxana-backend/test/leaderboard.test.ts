@@ -303,6 +303,34 @@ describe("Domino 365 leaderboard service", () => {
   });
 });
 
+describe("Domino 101 leaderboard", () => {
+  const now = new Date("2026-12-30T12:00:00Z");
+  const game = "domino101" as const;
+  const won = (id: string, wins: number, more = {}) =>
+    ({ id, data: { uid: id, wins, losses: 1, draws: 0, gamesPlayed: wins + 1, totalRounds: 9, ...more } });
+  const database = () => makeFakeDatabase({
+    domino365Stats: [won("only365", 50), won("a", 0, { gamesPlayed: 0, losses: 0, xp: 2700 })],
+    domino101Stats: [won("a", 3), won("b", 7), won("c", 1)],
+    domino365WeeklyStats: [{ id: "2026-12-28", data: {}, subcollections: { players: [won("only365", 9)] } }],
+    domino101WeeklyStats: [{ id: "2026-12-28", data: {}, subcollections: { players: [won("a", 2, { level: 10 })] } }],
+  });
+
+  it("ranks its own games, with the level shared by all games", async () => {
+    const { entries, me, rewards } = await getDomino365Leaderboard(
+      { game, period: "all_time", limit: 2, now, uid: "c" }, database());
+    assert.deepEqual(entries.map((entry) => [entry.uid, entry.wins]), [["b", 7], ["a", 3]]);
+    assert.equal(entries[1].level, 10);
+    assert.deepEqual([me?.uid, me?.rank], ["c", 3]);
+    assert.equal(rewards, undefined);
+  });
+
+  it("has a week of its own and promises no reward", async () => {
+    const result = await getDomino365Leaderboard({ game, period: "weekly", now }, database());
+    assert.deepEqual(result.entries.map((entry) => [entry.uid, entry.level]), [["a", 10]]);
+    assert.equal(result.rewards, undefined);
+  });
+});
+
 describe("gift leaderboard service", () => {
   const database = () => makeFakeDatabase({
     receivedGifts: [
@@ -341,6 +369,7 @@ describe("GET /api/leaderboard/domino365 route", () => {
   let server: Server;
   let baseUrl: string;
   let askedFor: string | undefined;
+  let askedGame: string | undefined;
 
   beforeEach(async () => {
     const app = express();
@@ -355,7 +384,7 @@ describe("GET /api/leaderboard/domino365 route", () => {
         if (token === "valid-token") return { uid: "u1" };
         throw new Error("Invalid");
       },
-      fetchDomino365: async ({ period, limit, uid }) => (askedFor = uid, {
+      fetchDomino365: async ({ game, period, limit, uid }) => (askedFor = uid, askedGame = game, {
         period,
         updatedAt: "2026-12-25T12:00:00.000Z",
         entries: [
@@ -428,5 +457,13 @@ describe("GET /api/leaderboard/domino365 route", () => {
     assert.equal(body.entries[0].wins, 5);
     // The place of the signed-in player, whoever the address may name.
     assert.equal(askedFor, "u1");
+    assert.equal(askedGame, "domino365");
+
+    const other = await fetch(`${baseUrl}/api/leaderboard/domino101`, {
+      headers: { Authorization: "Bearer valid-token" },
+    });
+    assert.equal(other.status, 200);
+    assert.equal(askedGame, "domino101");
+    assert.equal((await fetch(`${baseUrl}/api/leaderboard/domino101`)).status, 401);
   });
 });

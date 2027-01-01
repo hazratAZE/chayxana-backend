@@ -626,4 +626,4 @@ Otaq: `domino101`, lobbi: `domino101-lobby`. Mesajlar, mərclər, botlar, dəvə
 - Hər götürmədən sonra hamıya `tile_drawn` gedir: `{ playerId, count, stockCount }`. Daşın özü yalnız `your_hand` ilə sahibinə göndərilir.
 - Vaxt bitəndə server lazım olan qədər daş götürüb oynayır. Bazar boşdursa pas avtomatikdir; oyunçu sayı qədər ardıcıl pas raundu bağlayır.
 - Raundun qalibi rəqib tərəfin əlindəki xalı alır (yuvarlaqlaşdırılmır). Bağlanan raundda əli az olan qalibdir, bərabərlikdə heç kim xal almır. 101 xala çatan oyunu udur.
-- Statistika `domino101Stats` və `domino101GameResults` kolleksiyalarındadır; XP və səviyyə ortaqdır (`domino365Stats`).
+- Statistika `domino101Stats`, `domino101WeeklyStats` və `domino101GameResults` kolleksiyalarındadır, sıralama `/api/leaderboard/domino101` ünvanındadır (həftəlik mükafat yoxdur); XP və səviyyə ortaqdır (`domino365Stats`).

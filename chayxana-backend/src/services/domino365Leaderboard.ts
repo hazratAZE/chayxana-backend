@@ -1,6 +1,7 @@
 import { getFirestore } from "firebase-admin/firestore";
 import { levelFromStats } from "./domino365Stats.js";
-import { gameWeekId, WEEKLY_PLAYERS, WEEKLY_STATS } from "./gameWeek.js";
+import { DOMINO101_ROOM_TYPE, type DominoRoomType } from "../rooms/Domino365RoomListing.js";
+import { gameWeekId, WEEKLY_PLAYERS, WEEKLY_STATS, WEEKLY_STATS_101 } from "./gameWeek.js";
 
 export type LeaderboardPeriod = "weekly" | "all_time";
 
@@ -219,10 +220,13 @@ export async function fetchProfile(
 /**
  * Ranks the players by wins, from the counters `recordDomino365CompletedGame`
  * keeps: `domino365Stats` for all time, one collection per week for `weekly`.
- * Both only sort by one field, so no composite indexes are required.
+ * Both only sort by one field, so no composite indexes are required. Domino 101
+ * has the same collections under its own name, and no weekly rewards.
  */
 export async function getDomino365Leaderboard(
   options: {
+    /** Domino 365 unless said otherwise. */
+    game?: DominoRoomType;
     period: LeaderboardPeriod;
     limit?: number;
     now?: Date;
@@ -234,9 +238,18 @@ export async function getDomino365Leaderboard(
   const period = options.period;
   const limit = clampLimit(options.limit);
   const now = options.now ?? new Date();
+  const is101 = options.game === DOMINO101_ROOM_TYPE;
   const stats = period === "all_time"
-    ? database.collection("domino365Stats")
-    : database.collection(WEEKLY_STATS).doc(gameWeekId(now)).collection(WEEKLY_PLAYERS);
+    ? database.collection(is101 ? "domino101Stats" : "domino365Stats")
+    : database.collection(is101 ? WEEKLY_STATS_101 : WEEKLY_STATS)
+      .doc(gameWeekId(now)).collection(WEEKLY_PLAYERS);
+  // The level is one for all games; the counters of 101 do not carry it.
+  const entryOf = async (item: AggregatedStats, rank: number) => {
+    const entry = await toEntry(database, item, rank);
+    if (!is101 || period === "weekly") return entry;
+    const shared = await database.collection("domino365Stats").doc(item.uid).get();
+    return { ...entry, level: levelFromStats(shared.data()) };
+  };
 
   const snapshot = await stats.orderBy("wins", "desc").limit(MAX_SCAN).get();
   const aggregated = snapshot.docs
@@ -247,18 +260,18 @@ export async function getDomino365Leaderboard(
 
   const top = aggregated.slice(0, limit);
   const [entries, own] = await Promise.all([
-    Promise.all(top.map((item, index) => toEntry(database, item, index + 1))),
+    Promise.all(top.map((item, index) => entryOf(item, index + 1))),
     options.uid ? findOwnPlace(options.uid, period, aggregated, stats) : null,
   ]);
   const me = own && own.rank > top.length
-    ? await toEntry(database, own.item, own.rank)
+    ? await entryOf(own.item, own.rank)
     : undefined;
 
   return {
     period,
     entries,
     ...(me ? { me } : {}),
-    ...(period === "weekly" ? { rewards: WEEKLY_REWARDS } : {}),
+    ...(period === "weekly" && !is101 ? { rewards: WEEKLY_REWARDS } : {}),
     updatedAt: now.toISOString(),
   };
 }

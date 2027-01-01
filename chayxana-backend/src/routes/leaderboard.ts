@@ -1,4 +1,9 @@
 import type { Application, Request, Response } from "express";
+import {
+  DOMINO101_ROOM_TYPE,
+  DOMINO365_ROOM_TYPE,
+  type DominoRoomType,
+} from "../rooms/Domino365RoomListing.js";
 import { verifyToken, type AuthUser } from "../services/firebase.js";
 import {
   getDomino365Leaderboard,
@@ -10,6 +15,7 @@ import { getGiftLeaderboard, type GiftLeaderboardResult } from "../services/gift
 export interface LeaderboardRouteDependencies {
   verify?: (token: string | undefined) => Promise<AuthUser>;
   fetchDomino365?: (options: {
+    game?: DominoRoomType;
     period: LeaderboardPeriod;
     limit?: number;
     uid?: string;
@@ -62,8 +68,8 @@ export function registerLeaderboardRoutes(
     return user.uid.trim();
   }
 
-  app.get(
-    "/api/leaderboard/domino365",
+  for (const game of [DOMINO365_ROOM_TYPE, DOMINO101_ROOM_TYPE]) app.get(
+    `/api/leaderboard/${game}`,
     async (request: Request, response: Response): Promise<void> => {
       const uid = await authenticate(request, response);
       if (uid === null) return;
@@ -81,7 +87,7 @@ export function registerLeaderboardRoutes(
       }
 
       try {
-        const result = await fetchDomino365({ period, limit, uid });
+        const result = await fetchDomino365({ game, period, limit, uid });
         response.status(200).json(result);
       } catch {
         response.status(500).json({ error: "Failed to load leaderboard" });

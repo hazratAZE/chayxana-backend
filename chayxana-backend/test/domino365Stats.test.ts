@@ -266,7 +266,7 @@ describe("Domino 365 profile statistics", () => {
     const result = await recordDomino365CompletedGame(
       { ...completedGame("room-101"), game: "domino101", scores: { A: 104, B: 60 },
         participants: [{ uid: "alice", teamId: "A" }, { uid: "bob", teamId: "B" }], realPlayersAtStart: 2 },
-      database as any, () => "now",
+      database as any, () => "now", () => new Date("2026-12-30T12:00:00Z"),
     );
     assert.equal(result.progress[0].xp, 400);
     const shared = database.documents.get("domino365Stats/alice")!;
@@ -277,5 +277,7 @@ describe("Domino 365 profile statistics", () => {
     assert.ok(database.documents.has("domino101Stats/alice/matches/room-101"));
     assert.ok(database.documents.has("domino101GameResults/room-101"));
     assert.ok(![...database.documents.keys()].some((key) => key.startsWith("domino365WeeklyStats")));
+    const weekly = database.documents.get("domino101WeeklyStats/2026-12-28/players/alice")!;
+    assert.deepEqual([weekly.wins, weekly.gamesPlayed, weekly.level], [1, 1, shared.level]);
   });
 });

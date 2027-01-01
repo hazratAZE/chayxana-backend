@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
+import { DOMINO365_ROOM_TYPE, type DominoRoomType } from "../rooms/Domino365RoomListing.js";
 import { initializeWallet, type WalletDatabaseLike } from "./wallet.js";
 
 /** Sent to clients as the join error message, so Flutter can recognise it. */
@@ -26,7 +27,11 @@ export interface RoomStake {
   roomId: string;
   sessionId: string;
   amount: number;
+  /** Names the wallet entries; stakes from before Domino 101 have none. */
+  game?: DominoRoomType;
 }
+
+const gameOf = (stake: RoomStake): DominoRoomType => stake.game ?? DOMINO365_ROOM_TYPE;
 
 export interface StakeLedger {
   charge(stake: RoomStake): Promise<void>;
@@ -66,6 +71,7 @@ function references(stake: RoomStake, database: StakeDatabaseLike) {
   }
   const wallet = database.collection("wallets").doc(stake.uid);
   const transactions = wallet.collection("transactions");
+  // The same for every game: a stake is known by its room and seat.
   const id = `domino365-stake-${stake.roomId}-${stake.sessionId}`;
   return {
     wallet,
@@ -115,7 +121,7 @@ export async function chargeRoomStake(
       type: "debit",
       currency: "coins",
       amount: stake.amount,
-      reason: "domino365_stake",
+      reason: `${gameOf(stake)}_stake`,
       roomId: stake.roomId,
       createdAt: timestamp,
     });
@@ -124,6 +130,7 @@ export async function chargeRoomStake(
       roomId: stake.roomId,
       sessionId: stake.sessionId,
       amount: stake.amount,
+      game: gameOf(stake),
       serverId,
       createdAt: timestamp,
     });
@@ -175,16 +182,17 @@ export function refundRoomStake(
   serverTimestamp: () => unknown = () => FieldValue.serverTimestamp(),
 ): Promise<boolean> {
   return settleRoomStake(
-    stake, stake.amount, "domino365_stake_refund", database, serverTimestamp,
+    stake, stake.amount, `${gameOf(stake)}_stake_refund`, database, serverTimestamp,
   );
 }
 
 /**
- * All four seats stake the same amount, bots included, and the two winners
- * split the pot. A winning bot's half is not paid to anyone.
+ * Every seat stakes the same amount, bots included, and the winners split the
+ * pot: two of four seats in Domino 365, one of two in Domino 101. Both ways a
+ * winner gets twice the stake. The share of a winning bot is not paid to anyone.
  */
 export function prizePerWinner(stakeAmount: number): number {
-  return (stakeAmount * 4) / 2;
+  return stakeAmount * 2;
 }
 
 /** Closes a lost stake, so that a later crash does not give it back. */
@@ -205,7 +213,7 @@ export function payRoomPrize(
   serverTimestamp: () => unknown = () => FieldValue.serverTimestamp(),
 ): Promise<boolean> {
   return settleRoomStake(
-    stake, prizePerWinner(stake.amount), "domino365_win", database, serverTimestamp,
+    stake, prizePerWinner(stake.amount), `${gameOf(stake)}_win`, database, serverTimestamp,
   );
 }
 

@@ -42,10 +42,10 @@ export async function recoverLostStakes(
   let refunded = 0;
   for (const stake of stakes) {
     if (!dead.has(String(stake.get("serverId")))) continue;
-    const { uid, roomId, sessionId, amount } = stake.data() as RoomStake;
+    const { uid, roomId, sessionId, amount, game } = stake.data() as RoomStake;
     try {
       const isRefunded = await refundRoomStake(
-        { uid, roomId, sessionId, amount }, firestore as unknown as StakeDatabaseLike,
+        { uid, roomId, sessionId, amount, game }, firestore as unknown as StakeDatabaseLike,
       );
       if (isRefunded) refunded++;
     } catch (error) {

@@ -610,3 +610,19 @@ class Domino365Service {
 | **Server Broadcast Events** | 13 | 13 (`player_joined`, `player_left`, `waiting_room_updated`, `game_started`, `move_played`, `turn_passed`, `player_ready`, `round_started`, `round_ended`, `game_finished`, `player_disconnected`, `player_reconnected`, `game_abandoned`) | ✅ 100% təsdiqləndi |
 | **State Fields** | 15 room fields | Room fields plus player subfields (`sessionId`, `playerId`, `isBot`) | Verified |
 | **Backend Tests** | 114 | 114 passing | Verified |
+
+---
+
+## 11. Domino 101
+
+Otaq: `domino101`, lobbi: `domino101-lobby`. Mesajlar, mərclər, botlar, dəvətlər və bağlantı qaydaları Domino 365 ilə eynidir. Fərqlər:
+
+- **2 oyunçu** (`maxPlayers: 2`), hərəsi ayrı komandadır (`A` və `B`). Qalib mərcin 2 mislini alır.
+- Hərəyə 7 daş, qalan 14 daş bazardadır: `stockCount` (state).
+- Spinner yoxdur: masanın həmişə yalnız 2 ucu açıqdır.
+- Birinci raundu 1-1 açır. O, heç kimdə yoxdursa növbəti ən kiçik qoşa (2-2 … 6-6, sonra 0-0), qoşa da yoxdursa ən yüngül daş. Məcburi daş: `openingTileId` (state); boşdursa, istənilən daş olar. Sonrakı raundları əvvəlki raundun qalibi açır.
+- Uyğun daşı olmayan oyunçu `draw_tile` (`{}`) göndərir və bir daş alır; növbə onda qalır və ən azı 10 saniyəsi olur. Uyğun daş varkən və ya bazar boşkən `game_error` qayıdır.
+- Hər götürmədən sonra hamıya `tile_drawn` gedir: `{ playerId, count, stockCount }`. Daşın özü yalnız `your_hand` ilə sahibinə göndərilir.
+- Vaxt bitəndə server lazım olan qədər daş götürüb oynayır. Bazar boşdursa pas avtomatikdir; ardıcıl 2 pas raundu bağlayır.
+- Raundun qalibi rəqibin əlindəki xalı alır (yuvarlaqlaşdırılmır). Bağlanan raundda əli az olan qalibdir, bərabərlikdə heç kim xal almır. 101 xala çatan oyunu udur.
+- Statistika `domino101Stats` və `domino101GameResults` kolleksiyalarındadır; XP və səviyyə ortaqdır (`domino365Stats`).

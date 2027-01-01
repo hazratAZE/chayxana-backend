@@ -352,7 +352,7 @@ export function passDomino365GameTurn(
   return nextGame;
 }
 
-function selectNextRoundStarter(
+export function selectNextRoundStarter(
   game: Domino365GameState,
   nextPlayers: Domino365GamePlayer[]
 ): Domino365GamePlayer {

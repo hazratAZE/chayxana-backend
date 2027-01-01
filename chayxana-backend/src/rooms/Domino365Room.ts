@@ -11,15 +11,9 @@ import {
 } from "./schema/Domino365RoomState.js";
 
 import {
-  createDomino365Game,
-  playDomino365GameTile,
-  passDomino365GameTurn,
-  startNextDomino365Round,
-  findFirstPlayableDomino365Move,
   type Domino365GameState,
 } from "../games/domino/domino365/Domino365Game.js";
 import { getDomino365LayoutOrder } from "../games/domino/domino365/Domino365Board.js";
-import { chooseDomino365BotMove } from "../games/domino/domino365/Domino365BotStrategy.js";
 import {
   loadPlayerLevel,
   recordDomino365CompletedGame,
@@ -35,10 +29,11 @@ import {
 } from "../services/roomStakes.js";
 import {
   DOMINO365_ALLOWED_STAKES,
-  DOMINO365_ROOM_TYPE,
+  DOMINO_GAME_TITLES,
   type Domino365ListingMetadata,
   type InviteSeatResult,
 } from "./Domino365RoomListing.js";
+import { DOMINO365_RULES, type DominoRoomRules } from "./DominoRoomRules.js";
 import { pickBotAvatar } from "./botAvatar.js";
 import { pickBotName } from "./botName.js";
 import { getBotMoveDelayMs, SHUFFLE_ANIMATION_MS } from "./botMoveDelay.js";
@@ -57,10 +52,23 @@ function getDurationMs(value: string | undefined, defaultMs: number): number {
 
 const INVITE_SEAT_HOLD_MS = 60_000;
 
+/** Bazardan götürülən hər daşdan sonra düşünməyə ən azı bu qədər vaxt qalır. */
+const MIN_TURN_AFTER_DRAW_MS = 10_000;
+/** Botun bazardan ardıcıl götürdüyü daşların arası. */
+const BOT_DRAW_DELAY_MS = 800;
+
 export class Domino365Room extends Room<{
   state: Domino365RoomState;
   metadata: Domino365ListingMetadata;
 }> {
+  /** Başqa domino oyunları yalnız bununla fərqlənir (bax: Domino101Room). */
+  protected get rules(): DominoRoomRules { return DOMINO365_RULES; }
+
+  /** Siyahıda görünən əsl otaq; debug bot otağı deyil. */
+  private get isPublicRoom(): boolean {
+    return this.roomName === this.rules.roomType;
+  }
+
   private game: Domino365GameState | null = null;
   private turnTimer: Delayed | null = null;
   // Daşı olmayan oyunçunun pası hamıya göstərilərkən növbə onda qalır.
@@ -86,6 +94,8 @@ export class Domino365Room extends Room<{
   private botFillEpoch = 0;
   private autoBotIdSequence = 0;
   private turnEpoch = 0;
+  /** Növbədəki oyunçu bu növbədə bazardan daş götürüb. */
+  private hasJustDrawn = false;
   // Server-daxili UID xəritəsi: sessionId -> firebase uid (Public Schema-ya çıxarılmır)
   private playerUids = new Map<string, string>();
   // Mərci hazırda balansdan çıxılan, hələ yer tutmamış oyunçular: sessionId -> uid
@@ -100,9 +110,9 @@ export class Domino365Room extends Room<{
     console.log("Domino365 Room created:", this.roomId);
 
     this.setState(new Domino365RoomState());
-    this.maxClients = 4;
+    this.maxClients = this.rules.seats;
 
-    if (this.roomName === DOMINO365_ROOM_TYPE) {
+    if (this.isPublicRoom) {
       this.stake = this.validateStake(options.stake);
       await this.setMatchmaking({
         metadata: this.getListingMetadata(),
@@ -173,6 +183,17 @@ export class Domino365Room extends Room<{
       }
     );
 
+    // Domino 101: oynaya bilməyən oyunçu bazardan bir daş götürür.
+    this.onMessage("draw_tile", (client: Client) => {
+      if (!this.game || this.state.status === "abandoned") return;
+
+      try {
+        this.executeDraw(client.sessionId);
+      } catch (error) {
+        this.sendGameError(client, error);
+      }
+    });
+
     // Oyunçu yalnız oynana bilən daşı yoxdursa pass edə bilər.
     this.onMessage("pass_turn", (client: Client) => {
       if (!this.game || this.state.status === "abandoned") return;
@@ -229,11 +250,11 @@ export class Domino365Room extends Room<{
         this.broadcast("player_ready", {
           playerId: client.sessionId,
           readyCount,
-          totalPlayers: 4,
+          totalPlayers: this.rules.seats,
         });
 
         console.log(
-          `Player ready: ${player.name} (${readyCount}/4)`
+          `Player ready: ${player.name} (${readyCount}/${this.rules.seats})`
         );
 
         this.startNextRoundIfReady();
@@ -270,13 +291,13 @@ export class Domino365Room extends Room<{
   private startNextRoundIfReady(): void {
     if (this.game?.status !== "round_ended") return;
 
-    // Dörd oyunçu da hazır olmayıbsa gözləyirik.
+    // Bütün oyunçular hazır olmayıbsa gözləyirik.
     if (!this.state.players.every((item) => item.ready)) return;
 
     this.clearRoundBreak();
 
     // Hamı hazırdırsa növbəti raund başlayır.
-    this.game = startNextDomino365Round(this.game);
+    this.game = this.rules.nextRound(this.game);
 
     // Ready vəziyyətləri sıfırlanır.
     for (const roomPlayer of this.state.players) {
@@ -398,7 +419,7 @@ export class Domino365Room extends Room<{
 
     this.syncSeatLock();
     this.updateWaitingTimers();
-    if (this.roomName === DOMINO365_ROOM_TYPE) {
+    if (this.isPublicRoom) {
       this.scheduleBotFill();
     }
     await this.syncPublicListing();
@@ -410,13 +431,13 @@ export class Domino365Room extends Room<{
    * saxlanılır; otaq doludursa, bot yerini boşaldır.
    */
   holdSeatForInvite(senderUid: string, recipientUid: string): InviteSeatResult {
-    if (this.roomName !== DOMINO365_ROOM_TYPE || this.state.status !== "waiting") {
+    if (!this.isPublicRoom || this.state.status !== "waiting") {
       return { ok: false, reason: "room_closed" };
     }
     if (!this.playerOf(senderUid)) return { ok: false, reason: "room_closed" };
     if (this.playerOf(recipientUid)) return { ok: false, reason: "already_in_room" };
     if (this.state.players.filter((player) => !player.isBot).length +
-        this.pendingJoins.size >= 4) {
+        this.pendingJoins.size >= this.rules.seats) {
       return { ok: false, reason: "room_full" };
     }
 
@@ -427,13 +448,13 @@ export class Domino365Room extends Room<{
       void this.syncPublicListing();
     }, INVITE_SEAT_HOLD_MS));
 
-    while (this.state.players.length + this.pendingJoins.size + this.heldInvites.size > 4) {
+    while (this.state.players.length + this.pendingJoins.size + this.heldInvites.size > this.rules.seats) {
       const botIndex = this.state.players.map((player) => player.isBot).lastIndexOf(true);
       if (botIndex === -1) break;
       this.removeWaitingSeat(botIndex);
     }
     void this.syncPublicListing();
-    return { ok: true, stake: this.stake };
+    return { ok: true, stake: this.stake, game: this.rules.roomType };
   }
 
   private playerOf(uid: string): Domino365RoomPlayer | undefined {
@@ -479,7 +500,7 @@ export class Domino365Room extends Room<{
     }
     // Dəvət olunmuş dostların yeri kənar oyunçulara verilmir.
     const heldSeats = isInvited ? 0 : this.heldInvites.size;
-    if (this.state.players.length + this.pendingJoins.size + heldSeats >= 4) {
+    if (this.state.players.length + this.pendingJoins.size + heldSeats >= this.rules.seats) {
       throw new ServerError(403, "Room is full");
     }
     if (!uid) {
@@ -498,7 +519,9 @@ export class Domino365Room extends Room<{
   }
 
   private async chargeStake(sessionId: string, uid: string): Promise<void> {
-    const stake = { uid, sessionId, roomId: this.roomId, amount: this.stake };
+    const stake = {
+      uid, sessionId, roomId: this.roomId, amount: this.stake, game: this.rules.roomType,
+    };
     this.openStakes.set(sessionId, stake);
     try {
       await getStakeLedger().charge(stake);
@@ -553,7 +576,7 @@ export class Domino365Room extends Room<{
     }
   }
 
-  /** Bank (4 mərc, botlar daxil) qalib komandanın iki oyunçusu arasında bölünür. */
+  /** Bank (botlar daxil hər yerin mərci) qaliblər arasında bölünür. */
   private payWinners(winnerTeamId: string | null): void {
     for (const player of this.game?.players ?? []) {
       if (player.teamId === winnerTeamId) {
@@ -669,7 +692,7 @@ export class Domino365Room extends Room<{
     if (this.state.status === "waiting") {
       this.playerUids.delete(client.sessionId);
       this.removeWaitingSeat(playerIndex);
-      if (this.roomName === DOMINO365_ROOM_TYPE) {
+      if (this.isPublicRoom) {
         // Dəvət edən qalmayıbsa, dəvətlilərin yeri də saxlanılmır.
         if (!this.hasRealPlayers()) this.releaseAllInvites();
         // Son oyunçu çıxsa da, botlar otağı doldurur (bax: addOneAutoBot).
@@ -787,7 +810,7 @@ export class Domino365Room extends Room<{
     this.broadcast("player_ready", {
       playerId: client.sessionId,
       readyCount: this.state.players.filter((item) => item.ready).length,
-      totalPlayers: 4,
+      totalPlayers: this.rules.seats,
     });
     this.broadcastWaitingRoomUpdated();
     this.updateWaitingTimers();
@@ -797,7 +820,7 @@ export class Domino365Room extends Room<{
   // kilidləyirik ki, matchmaking bura beşinci oyunçu göndərməsin.
   private syncSeatLock(): void {
     if (this.state.status !== "waiting") return;
-    const isFull = this.state.players.length >= 4;
+    const isFull = this.state.players.length >= this.rules.seats;
     if (isFull && !this.locked) void this.lock();
     else if (!isFull && this.locked) void this.unlock();
   }
@@ -805,11 +828,11 @@ export class Domino365Room extends Room<{
   private canStartGame(): boolean {
     // 1. Otaq statusu waiting olmalıdır
     // 2. Oyun artıq başladılıbsa (this.game !== null) təkrar başlaya bilməz
-    // 3. Oyunçu sayı mütləq 4 olmalıdır
-    // 4. Bütün 4 oyunçu da qoşulu və hazır olmalıdır (botlar həmişə hazırdır)
+    // 3. Bütün yerlər tutulmalıdır
+    // 4. Bütün oyunçular qoşulu və hazır olmalıdır (botlar həmişə hazırdır)
     return this.state.status === "waiting" &&
       this.game === null &&
-      this.state.players.length === 4 &&
+      this.state.players.length === this.rules.seats &&
       this.state.players.every((p) => p.connected && p.ready);
   }
 
@@ -823,7 +846,7 @@ export class Domino365Room extends Room<{
   }
 
   private playersHoldingUpStart(): Domino365RoomPlayer[] {
-    if (this.state.status !== "waiting" || this.state.players.length < 4) return [];
+    if (this.state.status !== "waiting" || this.state.players.length < this.rules.seats) return [];
     return this.state.players.filter((p) => !p.isBot && p.connected && !p.ready);
   }
 
@@ -898,7 +921,7 @@ export class Domino365Room extends Room<{
       seatIndex: player.seatIndex,
     }));
 
-    this.game = createDomino365Game(playerSetup);
+    this.game = this.rules.create(playerSetup);
     this.realPlayersAtStart = this.state.players.filter((player) => !player.isBot).length;
     this.releaseAllInvites();
 
@@ -1064,6 +1087,9 @@ export class Domino365Room extends Room<{
     this.state.spinnerValue =
       game.board.spinner?.value ?? -1;
 
+    this.state.stockCount = this.rules.stockCount(game);
+    this.state.openingTileId = this.rules.openingTileId(game);
+
     this.state.winnerTeamId =
       game.roundResult?.sessionWinnerTeamId ?? "";
   }
@@ -1116,7 +1142,7 @@ export class Domino365Room extends Room<{
   }
 
   private async persistCompletedGameStats(): Promise<void> {
-    if (this.roomName !== DOMINO365_ROOM_TYPE || this.statsRecordingStarted ||
+    if (!this.isPublicRoom || this.statsRecordingStarted ||
         !this.game?.roundResult?.sessionEnded) return;
     this.statsRecordingStarted = true;
     const completedGame = this.game;
@@ -1130,6 +1156,7 @@ export class Domino365Room extends Room<{
     for (let attempt = 1; attempt <= 3; attempt++) {
       try {
         const result = await this.recordCompletedGame({
+          game: this.rules.roomType,
           gameId: this.roomId,
           winnerTeamId: completedGame.roundResult.sessionWinnerTeamId,
           scores: completedGame.scores,
@@ -1166,7 +1193,8 @@ export class Domino365Room extends Room<{
 
   protected executePlay(playerId: string, tileId: string, endId?: string, autoPlayed = false): void {
     if (!this.game || this.state.status === "abandoned") return;
-    this.game = playDomino365GameTile(this.game, playerId, tileId, endId);
+    this.game = this.rules.play(this.game, playerId, tileId, endId);
+    this.hasJustDrawn = false;
     this.syncPublicState();
     const client = this.clients.find((item) => item.sessionId === playerId);
     if (client) this.sendPrivateHand(client);
@@ -1182,9 +1210,33 @@ export class Domino365Room extends Room<{
     else this.stopTurnTimer();
   }
 
+  /** Daş oyunçunun əlinə keçir, növbə onda qalır. */
+  protected executeDraw(playerId: string): void {
+    if (!this.game || this.state.status === "abandoned") return;
+    const remainingMs = this.state.turnExpiresAt - Date.now();
+    this.game = this.rules.draw(this.game, playerId);
+    this.announceDraw(playerId, 1);
+    this.hasJustDrawn = true;
+    this.startTurnTimer(
+      Math.min(this.turnTimeoutMs, Math.max(remainingMs, MIN_TURN_AFTER_DRAW_MS))
+    );
+  }
+
+  private announceDraw(playerId: string, count: number): void {
+    this.syncPublicState();
+    const client = this.clients.find((item) => item.sessionId === playerId);
+    if (client) this.sendPrivateHand(client);
+    this.broadcast("tile_drawn", {
+      playerId,
+      count,
+      stockCount: this.state.stockCount,
+    });
+  }
+
   protected executePass(playerId: string, autoPassed = false): void {
     if (!this.game || this.state.status === "abandoned") return;
-    this.game = passDomino365GameTurn(this.game, playerId);
+    this.game = this.rules.pass(this.game, playerId);
+    this.hasJustDrawn = false;
     this.syncPublicState();
     this.broadcast("turn_passed", {
       playerId,
@@ -1213,14 +1265,17 @@ export class Domino365Room extends Room<{
       if (!this.isTurnCurrent(playerId, epoch)) return;
       const game = this.game;
       if (!game) return;
-      const move = chooseDomino365BotMove(game);
+      const move = this.rules.chooseMove(game);
       try {
         if (move) this.executePlay(playerId, move.tileId, move.endId, true);
+        else if (this.rules.stockCount(game) > 0) this.executeDraw(playerId);
         else this.executePass(playerId, true);
       } catch (error) {
         console.error("Domino365 bot action failed:", error);
       }
-    }, getBotMoveDelayMs(this.game?.board.tiles.length === 0));
+    }, this.hasJustDrawn
+      ? Math.min(BOT_DRAW_DELAY_MS, getBotMoveDelayMs(false))
+      : getBotMoveDelayMs(this.game?.board.tiles.length === 0));
   }
   protected onTurnTimerStopped(): void {
     this.clearBotTurnTimer();
@@ -1232,7 +1287,7 @@ export class Domino365Room extends Room<{
   }
 
   protected addBotPlayers(): void {
-    while (this.state.players.length < 4) {
+    while (this.state.players.length < this.rules.seats) {
       const seatIndex = this.state.players.length;
       const bot = new Domino365RoomPlayer();
       bot.sessionId = "";
@@ -1283,11 +1338,11 @@ export class Domino365Room extends Room<{
   }
 
   private canAutoFillBot(): boolean {
-    return this.roomName === DOMINO365_ROOM_TYPE &&
+    return this.isPublicRoom &&
       this.state.status === "waiting" &&
       this.game === null &&
       this.state.players.length > 0 &&
-      this.state.players.length + this.pendingJoins.size + this.heldInvites.size < 4;
+      this.state.players.length + this.pendingJoins.size + this.heldInvites.size < this.rules.seats;
   }
 
   private scheduleBotFill(): void {
@@ -1330,7 +1385,7 @@ export class Domino365Room extends Room<{
     this.syncSeatLock();
 
     // Oyun başlayardı, amma yalnız botların oynadığı otaq saxlanılmır.
-    if (this.state.players.length === 4 && !this.hasRealPlayers()) {
+    if (this.state.players.length === this.rules.seats && !this.hasRealPlayers()) {
       this.disconnect().catch((error) => {
         console.error("Error disposing bot-only Domino365 room:", error);
       });
@@ -1374,13 +1429,9 @@ export class Domino365Room extends Room<{
     const currentPlayer =
       this.game.players[this.game.currentPlayerIndex];
     if (currentPlayer) {
-      const hasPlayableMove = findFirstPlayableDomino365Move(
-        this.game.board,
-        currentPlayer.hand,
-        this.game.roundNumber === 1 &&
-          this.game.board.tiles.length === 0
-      );
-      if (!hasPlayableMove) {
+      // Bazarda daş varsa pas yoxdur: oyunçu götürməlidir.
+      if (!this.rules.canPlay(this.game, this.game.currentPlayerIndex) &&
+          this.rules.stockCount(this.game) === 0) {
         this.state.turnExpiresAt = 0;
         this.showPass(currentPlayer.playerId, epoch);
         return;
@@ -1428,13 +1479,8 @@ export class Domino365Room extends Room<{
 
   private canAnybodyPlay(): boolean {
     const game = this.game;
-    return game !== null && game.players.some((player) =>
-      findFirstPlayableDomino365Move(
-        game.board,
-        player.hand,
-        game.roundNumber === 1 && game.board.tiles.length === 0
-      )
-    );
+    return game !== null &&
+      game.players.some((_, index) => this.rules.canPlay(game, index));
   }
 
   /** Oyunu yarımçıq dayandırır və açıq qalan bütün mərcləri qaytarır. */
@@ -1491,8 +1537,16 @@ export class Domino365Room extends Room<{
     const currentPlayer = this.game.players[this.game.currentPlayerIndex];
     if (!currentPlayer) return;
 
-    // Vaxtı bitən oyunçunun yerinə təsadüfi uyğun daş oynanılır.
-    const playableMove = chooseDomino365BotMove(this.game);
+    // Vaxtı bitən oyunçunun yerinə lazımi qədər daş götürülür və təsadüfi
+    // uyğun daş oynanılır.
+    let playableMove = this.rules.chooseMove(this.game);
+    let drawn = 0;
+    while (!playableMove && this.rules.stockCount(this.game) > 0) {
+      this.game = this.rules.draw(this.game, currentPlayer.playerId);
+      playableMove = this.rules.chooseMove(this.game);
+      drawn++;
+    }
+    if (drawn > 0) this.announceDraw(currentPlayer.playerId, drawn);
 
     if (playableMove) {
       try {
@@ -1520,7 +1574,7 @@ export class Domino365Room extends Room<{
         stake as (typeof DOMINO365_ALLOWED_STAKES)[number]
       )
     ) {
-      throw new ServerError(400, "Invalid Domino 365 stake");
+      throw new ServerError(400, `Invalid ${DOMINO_GAME_TITLES[this.rules.roomType]} stake`);
     }
     return stake;
   }
@@ -1529,17 +1583,17 @@ export class Domino365Room extends Room<{
     const players = this.state.players.length;
     const status = this.state.status;
     return {
-      roomType: DOMINO365_ROOM_TYPE,
+      roomType: this.rules.roomType,
       players,
-      maxPlayers: 4,
+      maxPlayers: this.rules.seats,
       stake: this.stake,
       status,
-      joinable: status === "waiting" && players + this.heldInvites.size < 4,
+      joinable: status === "waiting" && players + this.heldInvites.size < this.rules.seats,
     };
   }
 
   private syncPublicListing(): Promise<void> {
-    if (this.roomName !== DOMINO365_ROOM_TYPE) return Promise.resolve();
+    if (!this.isPublicRoom) return Promise.resolve();
 
     const update = this.listingUpdate
       .catch(() => {})

@@ -1,4 +1,5 @@
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
+import { DOMINO365_ROOM_TYPE, type DominoRoomType } from "../rooms/Domino365RoomListing.js";
 import { gameWeekId, WEEKLY_PLAYERS, WEEKLY_STATS } from "./gameWeek.js";
 import {
   levelForXp,
@@ -16,6 +17,8 @@ export interface Domino365StatsParticipant {
 }
 
 export interface Domino365CompletedGame {
+  /** Domino 365 unless said otherwise. */
+  game?: DominoRoomType;
   gameId: string;
   winnerTeamId: Domino365StatsTeam | null;
   scores: { A: number; B: number };
@@ -128,7 +131,9 @@ function outcomeFor(
 }
 
 /**
- * Writes one completed Domino 365 session into owner-readable profile stats.
+ * Writes one completed session into owner-readable profile stats. The level is
+ * one for all games and lives in `domino365Stats`; the counters, which make the
+ * Domino 365 leaderboards, are kept apart for Domino 101.
  * The private root result document is an idempotency gate keyed by room ID.
  */
 export async function recordDomino365CompletedGame(
@@ -168,11 +173,15 @@ export async function recordDomino365CompletedGame(
   if (participants.length === 0) return { recorded: false, playersRecorded: 0, progress: [] };
 
   const firestore = database;
-  const idempotencyRef = firestore.collection("domino365GameResults").doc(game.gameId);
+  const is365 = (game.game ?? DOMINO365_ROOM_TYPE) === DOMINO365_ROOM_TYPE;
+  const idempotencyRef = firestore
+    .collection(is365 ? "domino365GameResults" : "domino101GameResults").doc(game.gameId);
   const week = gameWeekId(now());
   const playerRefs = participants.map((participant) => ({
     participant,
-    statsRef: firestore.collection("domino365Stats").doc(participant.uid),
+    levelRef: firestore.collection("domino365Stats").doc(participant.uid),
+    statsRef: firestore.collection(is365 ? "domino365Stats" : "domino101Stats")
+      .doc(participant.uid),
     weeklyRef: firestore.collection(WEEKLY_STATS).doc(week)
       .collection(WEEKLY_PLAYERS).doc(participant.uid),
   }));
@@ -182,18 +191,22 @@ export async function recordDomino365CompletedGame(
     if (idempotencySnapshot.exists) return null;
 
     // All transaction reads are performed before any write.
-    const statsSnapshots = await Promise.all(
+    const levelSnapshots = await Promise.all(
+      playerRefs.map(({ levelRef }) => transaction.get(levelRef)),
+    );
+    const statsSnapshots = is365 ? levelSnapshots : await Promise.all(
       playerRefs.map(({ statsRef }) => transaction.get(statsRef)),
     );
-    const weeklySnapshots = await Promise.all(
+    const weeklySnapshots = is365 ? await Promise.all(
       playerRefs.map(({ weeklyRef }) => transaction.get(weeklyRef)),
-    );
+    ) : [];
     const results = await Promise.all(
-      playerRefs.map(async ({ participant, statsRef, weeklyRef }, index) => {
+      playerRefs.map(async ({ participant, levelRef, statsRef, weeklyRef }, index) => {
         const oldData = statsSnapshots[index].data();
         const outcome = outcomeFor(participant, game.winnerTeamId);
         // The level of past games is the previous one, so it brings no reward.
-        const previousXp = xpFromStats(oldData);
+        const levelData = levelSnapshots[index].data();
+        const previousXp = xpFromStats(levelData);
         const xpGained = xpForGame(outcome, game.realPlayersAtStart);
         const xp = previousXp + xpGained;
         const previousLevel = levelForXp(previousXp).level;
@@ -208,9 +221,9 @@ export async function recordDomino365CompletedGame(
         const canCredit = typeof coins === "number" &&
           Number.isSafeInteger(coins) && coins >= 0;
         return {
-          participant, statsRef, weeklyRef, outcome, xpGained, xp, previousLevel, level,
+          participant, levelRef, levelData, statsRef, weeklyRef, outcome, xpGained, xp, previousLevel, level,
           total: addGame(oldData, outcome, game.roundsPlayed),
-          thisWeek: addGame(weeklySnapshots[index].data(), outcome, game.roundsPlayed),
+          thisWeek: addGame(weeklySnapshots[index]?.data(), outcome, game.roundsPlayed),
           credit: canCredit ? { walletRef, coins: coins as number, reward } : null,
         };
       }),
@@ -231,16 +244,26 @@ export async function recordDomino365CompletedGame(
       transaction.set(statsRef, {
         uid: participant.uid,
         ...result.total,
-        xp: result.xp,
-        level: result.level,
+        ...(is365 ? { xp: result.xp, level: result.level } : {}),
         updatedAt: timestamp,
       });
-      transaction.set(weeklyRef, {
-        uid: participant.uid,
-        ...result.thisWeek,
-        level: result.level,
-        updatedAt: timestamp,
-      });
+      if (is365) {
+        transaction.set(weeklyRef, {
+          uid: participant.uid,
+          ...result.thisWeek,
+          level: result.level,
+          updatedAt: timestamp,
+        });
+      } else {
+        transaction.set(result.levelRef, {
+          gamesPlayed: 0, wins: 0, losses: 0, draws: 0, totalRounds: 0,
+          ...result.levelData,
+          uid: participant.uid,
+          xp: result.xp,
+          level: result.level,
+          updatedAt: timestamp,
+        });
+      }
       transaction.create(statsRef.collection("matches").doc(game.gameId), {
         gameId: game.gameId,
         outcome,

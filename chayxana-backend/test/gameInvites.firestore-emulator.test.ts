@@ -59,7 +59,7 @@ const isLocalEmulator = /^(localhost|127\.0\.0\.1|\[::1\]):\d+$/.test(
     const saved = (await stored()).data()!;
     assert.ok(saved.createdAt instanceof Timestamp);
     delete saved.createdAt;
-    assert.deepEqual(saved, { senderUid: alice, senderName: "Aysel", roomId: "room1", stake: 250 });
+    assert.deepEqual(saved, { senderUid: alice, senderName: "Aysel", roomId: "room1", stake: 250, game: "domino365" });
     assert.equal(sent.length, 1);
     assert.equal(sent[0].notification.body, "Aysel sizi Domino 365 oyununa dəvət edir. Giriş: 250 Coin.");
     assert.deepEqual(sent[0].data, { type: "game_invite", senderUid: alice, roomId: "room1" });

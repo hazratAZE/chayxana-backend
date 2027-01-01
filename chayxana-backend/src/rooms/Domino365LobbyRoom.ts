@@ -7,10 +7,10 @@ import {
 } from "colyseus";
 import {
   DOMINO365_ALLOWED_STAKES,
-  DOMINO365_ROOM_TYPE,
   type Domino365ListingMetadata,
   type Domino365PublicRoomListing,
 } from "./Domino365RoomListing.js";
+import { DOMINO365_RULES, type DominoRoomRules } from "./DominoRoomRules.js";
 
 type RoomListingRecord = IRoomCache & {
   metadata?: Partial<Domino365ListingMetadata>;
@@ -18,6 +18,8 @@ type RoomListingRecord = IRoomCache & {
 
 /** Publishes a sanitized real-time list containing only joinable Domino 365 rooms. */
 export class Domino365LobbyRoom extends Room {
+  protected get rules(): DominoRoomRules { return DOMINO365_RULES; }
+
   private readonly listings = new Map<string, Domino365PublicRoomListing>();
   private readonly changedDuringInitialLoad = new Set<string>();
   private unsubscribeLobby?: () => void;
@@ -36,7 +38,7 @@ export class Domino365LobbyRoom extends Room {
     });
 
     const initialRooms = await matchMaker.query({
-      name: DOMINO365_ROOM_TYPE,
+      name: this.rules.roomType,
       private: false,
       unlisted: false,
       locked: false,
@@ -57,7 +59,7 @@ export class Domino365LobbyRoom extends Room {
   private async sendCurrentSnapshot(client: Client): Promise<void> {
     try {
       const rooms = await matchMaker.query({
-        name: DOMINO365_ROOM_TYPE,
+        name: this.rules.roomType,
         private: false,
         unlisted: false,
         locked: false,
@@ -102,7 +104,7 @@ export class Domino365LobbyRoom extends Room {
   } {
     if (
       !room ||
-      room.name !== DOMINO365_ROOM_TYPE ||
+      room.name !== this.rules.roomType ||
       room.private !== false ||
       room.unlisted === true ||
       room.locked === true
@@ -113,13 +115,13 @@ export class Domino365LobbyRoom extends Room {
     const metadata = room.metadata;
     return Boolean(
       metadata &&
-        metadata.roomType === DOMINO365_ROOM_TYPE &&
+        metadata.roomType === this.rules.roomType &&
         metadata.status === "waiting" &&
         metadata.joinable === true &&
-        metadata.maxPlayers === 4 &&
+        metadata.maxPlayers === this.rules.seats &&
         Number.isInteger(metadata.players) &&
         metadata.players! >= 0 &&
-        metadata.players! < 4 &&
+        metadata.players! < this.rules.seats &&
         Number.isInteger(metadata.stake) &&
         DOMINO365_ALLOWED_STAKES.includes(
           metadata.stake as (typeof DOMINO365_ALLOWED_STAKES)[number]
@@ -133,9 +135,9 @@ export class Domino365LobbyRoom extends Room {
     const metadata = room.metadata!;
     return {
       roomId: room.roomId,
-      roomType: DOMINO365_ROOM_TYPE,
+      roomType: this.rules.roomType,
       players: metadata.players!,
-      maxPlayers: 4,
+      maxPlayers: this.rules.seats,
       stake: metadata.stake!,
       status: metadata.status!,
       joinable: true,

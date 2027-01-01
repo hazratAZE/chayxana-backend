@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { matchMaker } from "colyseus";
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
-import { DOMINO365_ROOM_TYPE } from "../rooms/Domino365RoomListing.js";
+import { isDominoRoomType } from "../rooms/Domino365RoomListing.js";
 import { notifyChatMessage } from "./chatMessageNotifications.js";
 import { getFirebaseApp } from "./firebase.js";
 import { friendshipPairKey } from "./friendRequestNotifications.js";
@@ -61,7 +61,7 @@ export interface GiftTable {
 export const gameTable: GiftTable = {
   async seatsBoth(roomId, senderUid, recipientUid) {
     const [room] = await matchMaker.query({ roomId });
-    if (room?.name !== DOMINO365_ROOM_TYPE) return false;
+    if (!isDominoRoomType(room?.name)) return false;
     return matchMaker.remoteRoomCall(roomId, "seatsBoth", [senderUid, recipientUid]);
   },
   async show(roomId, senderUid, recipientUid, giftId) {

@@ -1,7 +1,13 @@
 import { matchMaker } from "colyseus";
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
 import { getMessaging } from "firebase-admin/messaging";
-import { DOMINO365_ROOM_TYPE, type InviteSeatResult } from "../rooms/Domino365RoomListing.js";
+import {
+  DOMINO365_ROOM_TYPE,
+  DOMINO_GAME_TITLES,
+  isDominoRoomType,
+  type DominoRoomType,
+  type InviteSeatResult,
+} from "../rooms/Domino365RoomListing.js";
 import { getFirebaseApp } from "./firebase.js";
 import { friendshipPairKey } from "./friendRequestNotifications.js";
 import { loadDisplayName, loadUserTokenTargets, sendPush, type PushMessaging } from "./pushDelivery.js";
@@ -33,7 +39,7 @@ export interface GameInviteInput {
 
 async function holdSeat({ roomId, senderUid, recipientUid }: GameInviteInput): Promise<InviteSeatResult> {
   const [room] = await matchMaker.query({ roomId });
-  if (room?.name !== DOMINO365_ROOM_TYPE) return { ok: false, reason: "room_closed" };
+  if (!isDominoRoomType(room?.name)) return { ok: false, reason: "room_closed" };
   return matchMaker.remoteRoomCall(roomId, "holdSeatForInvite", [senderUid, recipientUid]);
 }
 
@@ -68,15 +74,17 @@ export async function sendGameInvite(
   });
 
   let stake: number;
+  let game: DominoRoomType;
   let senderName: string;
   try {
     const seat = await (dependencies.holdSeat ?? holdSeat)(input);
     if (seat.ok === false) throw new GameInviteError(seat.reason);
     stake = seat.stake;
+    game = seat.game ?? DOMINO365_ROOM_TYPE;
     senderName = await loadDisplayName(firestore, senderUid);
     // One invite per sender: a newer room replaces the older one.
     await firestore.collection("gameInvites").doc(recipientUid).collection("received").doc(senderUid)
-      .set({ senderUid, senderName, roomId, stake, createdAt: FieldValue.serverTimestamp() });
+      .set({ senderUid, senderName, roomId, stake, game, createdAt: FieldValue.serverTimestamp() });
   } catch (error) {
     // The friend was not told anything, so let the sender try again.
     await markerRef.delete().catch((): void => {});
@@ -89,7 +97,7 @@ export async function sendGameInvite(
     await sendPush(firestore, messaging, targets, {
       notification: {
         title: "Oyuna dəvət",
-        body: `${senderName} sizi Domino 365 oyununa dəvət edir.${entry}`,
+        body: `${senderName} sizi ${DOMINO_GAME_TITLES[game]} oyununa dəvət edir.${entry}`,
       },
       data: { type: "game_invite", senderUid, roomId },
       android: {

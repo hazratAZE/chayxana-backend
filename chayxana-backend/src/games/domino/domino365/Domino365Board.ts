@@ -203,7 +203,8 @@ export function canPlaceDomino365Tile(
 export function placeDomino365Tile(
   board: Domino365Board,
   tile: DominoTile,
-  endId?: string
+  endId?: string,
+  { allowSpinner = true }: { allowSpinner?: boolean } = {}
 ): Domino365Board {
   validateTile(tile);
 
@@ -285,6 +286,7 @@ export function placeDomino365Tile(
 
       // The first double connected on both sides becomes spinner.
       if (
+        allowSpinner &&
         candidate.connectedSides >= 2 &&
         next.spinner === null
       ) {

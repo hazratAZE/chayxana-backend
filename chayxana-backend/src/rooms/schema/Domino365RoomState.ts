@@ -82,6 +82,12 @@ export const Domino365RoomState = schema({
 
   /** Növbə elan olunanda qalan vaxt; telefon öz saatını bununla uyğunlaşdırır. */
   turnDurationMs: t.number().default(0),
+
+  /** Domino 101: bazarda qalan daşlar. */
+  stockCount: t.number().default(0),
+
+  /** Domino 101: ilk gedişin daşı; boşdursa, məcburi daş yoxdur. */
+  openingTileId: t.string().default(""),
 });
 
 export type Domino365RoomState =

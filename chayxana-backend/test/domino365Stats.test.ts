@@ -259,4 +259,23 @@ describe("Domino 365 profile statistics", () => {
     assert.deepEqual(result, { recorded: false, playersRecorded: 0, progress: [] });
     assert.equal(firestore.documents.size, 0);
   });
+
+  it("keeps Domino 101 out of the 365 counters but shares the level", async () => {
+    const database = new MemoryFirestore();
+    database.documents.set("domino365Stats/alice", { uid: "alice", gamesPlayed: 3, wins: 3, losses: 0, draws: 0, totalRounds: 9, xp: 300, level: 3 });
+    const result = await recordDomino365CompletedGame(
+      { ...completedGame("room-101"), game: "domino101", scores: { A: 104, B: 60 },
+        participants: [{ uid: "alice", teamId: "A" }, { uid: "bob", teamId: "B" }], realPlayersAtStart: 2 },
+      database as any, () => "now",
+    );
+    assert.equal(result.progress[0].xp, 400);
+    const shared = database.documents.get("domino365Stats/alice")!;
+    assert.deepEqual([shared.gamesPlayed, shared.wins, shared.xp], [3, 3, 400]);
+    assert.equal(database.documents.get("domino365Stats/bob")!.gamesPlayed, 0);
+    assert.equal(database.documents.get("domino101Stats/alice")!.wins, 1);
+    assert.equal(database.documents.get("domino101Stats/bob")!.losses, 1);
+    assert.ok(database.documents.has("domino101Stats/alice/matches/room-101"));
+    assert.ok(database.documents.has("domino101GameResults/room-101"));
+    assert.ok(![...database.documents.keys()].some((key) => key.startsWith("domino365WeeklyStats")));
+  });
 });

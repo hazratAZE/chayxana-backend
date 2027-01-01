@@ -99,16 +99,24 @@ export function isBalancedDominoHand(hand: DominoTile[]): boolean {
 const MAX_CUSTOM_RANDOM_ATTEMPTS = 100;
 
 /**
- * Dörd oyunçuya 7 daş paylayır. Hansısa əl balanslı deyilsə, bütün daşlar
+ * Hər oyunçuya 7 daş paylayır, qalanı bazara düşür. Hansısa əl balanslı deyilsə, bütün daşlar
  * yenidən qarışdırılır: ayrı-ayrı daşları dəyişmək paylamanı təxmin edilən edərdi.
  */
-export function dealBalancedDominoHands(random?: () => number): DominoTile[][] {
+export function dealBalancedDominoes(
+  playerCount: number,
+  random?: () => number
+): DominoDeal {
   for (let attempt = 1; ; attempt++) {
     const tiles = shuffleDominoSet(
       createDominoSet(),
       attempt <= MAX_CUSTOM_RANDOM_ATTEMPTS ? random : undefined
     );
-    const { hands } = dealDominoTiles(tiles, 4, 7);
-    if (hands.every(isBalancedDominoHand)) return hands;
+    const deal = dealDominoTiles(tiles, playerCount, 7);
+    if (deal.hands.every(isBalancedDominoHand)) return deal;
   }
+}
+
+/** Dörd oyunçu üçün: bütün daşlar paylanır. */
+export function dealBalancedDominoHands(random?: () => number): DominoTile[][] {
+  return dealBalancedDominoes(4, random).hands;
 }

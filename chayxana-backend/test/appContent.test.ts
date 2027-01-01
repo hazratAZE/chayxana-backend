@@ -4,6 +4,7 @@ import express from "express";
 import type { Server } from "node:http";
 import { afterEach, describe, it } from "mocha";
 import { APP_CONTENT } from "../src/content/appContent.js";
+import { DOMINO_GAME_TITLES } from "../src/rooms/Domino365RoomListing.js";
 import { registerAppContentRoutes } from "../src/routes/appContent.js";
 
 describe("public app content", () => {
@@ -90,6 +91,16 @@ describe("public app content", () => {
     for (const [language, content] of Object.entries(APP_CONTENT)) {
       for (const text of [content.privacyPolicy, content.termsAndPrivacy]) {
         for (const topic of topics[language]) assert.match(text.body, topic, language);
+      }
+    }
+  });
+
+  it("names every game whose statistics are stored", () => {
+    for (const [language, content] of Object.entries(APP_CONTENT)) {
+      for (const text of [content.privacyPolicy, content.termsAndPrivacy]) {
+        for (const title of Object.values(DOMINO_GAME_TITLES)) {
+          assert.ok(text.body.includes(title), `${language}: ${title}`);
+        }
       }
     }
   });

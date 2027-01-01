@@ -7,12 +7,12 @@ export const az: AppContent = {
     title: "Məxfilik siyasəti",
     body: `Çayxana məxfilik məlumatı
 
-Çayxana hesab, dostluq, yazışma, Domino 365 və balans funksiyalarını işlətmək üçün bəzi məlumatlardan istifadə edir.
+Çayxana hesab, dostluq, yazışma, Domino 365, Domino 101 və balans funksiyalarını işlətmək üçün bəzi məlumatlardan istifadə edir.
 
 • Giriş zamanı Firebase Authentication hesabı və dəyişməyən istifadəçi identifikatorunu idarə edir.
 • Profil adı və avatar kimi profil məlumatları Firebase/Firestore-da saxlanılır. Axtarış üçün ayrıca kataloqda yalnız ictimai profil sahələri istifadə olunur.
 • Dostluq əlaqələri, sorğular və söhbət mesajları bu funksiyaları təmin etmək üçün Firestore-da saxlanılır. Söhbəti yalnız onun iki tərəfi görür. Şikayəti araşdırmaq lazım gələrsə, aid olan mesajları biz də oxuya bilərik.
-• Oyun sessiyası zamanı oyun otağı və gediş məlumatları multiplayer serverinə ötürülür. Domino 365 statistikası və balans məlumatları müvafiq server xidmətlərində saxlanıla bilər.
+• Oyun sessiyası zamanı oyun otağı və gediş məlumatları multiplayer serverinə ötürülür. Domino 365 və Domino 101 statistikası və balans məlumatları müvafiq server xidmətlərində saxlanıla bilər.
 • Göndərdiyiniz hədiyyələr və xərclədiyiniz almazlar əməliyyat tarixçənizə yazılır. Aldığınız hədiyyələrin növü, sayı və almaz dəyəri profilinizdə və zəngin oyunçular sıralamasında bütün oyunçulara görünür.
 • Oyunçudan şikayət etdikdə sizin və həmin oyunçunun adı və identifikatoru, şikayətin səbəbi, vaxtı və aid olduğu otaq və ya söhbət saxlanılır. Bu qeydləri oyunçular görə bilmir.
 • Blokladığınız oyunçuların siyahısı saxlanılır. Bloklanan oyunçuya bu barədə bildiriş getmir.
@@ -47,7 +47,7 @@ Hesabınızı və məlumatlarınızı Profil bölməsində "Hesabı sil" düymə
 
 • Otaq qurduqda və ya otağa qoşulduqda otağın məbləği balansınızdan çıxılır. Balans kifayət etmirsə, otağa daxil olmaq olmur.
 • Oyun başlamazdan əvvəl otaqdan çıxsanız, məbləğ geri qaytarılır.
-• Dörd yerin məbləği ümumi bankı təşkil edir və qalib komandanın iki yeri arasında bərabər bölünür.
+• Otaqdakı bütün yerlərin məbləği ümumi bankı təşkil edir. Dörd nəfərlik oyunda bank qalib komandanın iki yeri arasında bərabər bölünür, iki nəfərlik oyunda isə hamısı qalibə verilir.
 • Növbənizin vaxtı bitərsə, yerinizə uyğun bir daş təsadüfi oynanılır. İnternetiniz kəsilsə də, vaxt dayanmır.
 • Oyun başladıqdan sonra çıxsanız və ya bağlantınız kəsilib vaxtında qayıtmasanız, məbləği itirirsiniz, yerinizə bot oynayır və həmin oyuna qayıda bilmirsiniz.
 • Oyun server tərəfindən dayandırılarsa, məbləğin oyunçulara qaytarılması nəzərdə tutulub.
@@ -70,7 +70,7 @@ Sizi narahat edən oyunçudan tətbiqdə şikayət edə və onu bloklaya bilərs
 • Hesab: Firebase Authentication sizə dəyişməyən identifikator verir. Google ilə daxil olduqda Google hesabınızın adı, e-poçtu və profil şəkli haqqında məlumat da ora ötürülür. Google adınız uyğun uzunluqdadırsa, ilkin oyunçu adınız olur; onu profildən dəyişə bilərsiniz.
 • Digər oyunçulara görünən məlumat: oyunçu adı, avatar, səviyyə, sıralama cədvəlindəki nəticələr və aldığınız hədiyyələr. Masada göndərilən hədiyyəni həmin masadakı hər kəs görür.
 • Dostluq sorğuları, dost siyahısı, oyun dəvətləri və söhbət mesajları.
-• Oyun gedişləri, Domino 365 statistikası, səviyyə, balans və əməliyyat tarixçəsi.
+• Oyun gedişləri, Domino 365 və Domino 101 statistikası, səviyyə, balans və əməliyyat tarixçəsi.
 • Göndərdiyiniz hədiyyələr, blokladığınız oyunçular və sizin etdiyiniz və ya haqqınızda edilən şikayətlər: tərəflər, səbəb, vaxt və aid olduğu otaq və ya söhbət.
 • Bildiriş göndərmək üçün cihazınızın bildiriş identifikatoru. Hesabdan çıxdıqda tətbiq onu silməyə çalışır.
 • Dil, səs və vibrasiya kimi seçimlər cihazınızda saxlanılır.

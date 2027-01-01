@@ -6,12 +6,12 @@ export const tr: AppContent = {
     title: "Gizlilik politikası",
     body: `Çayxana gizlilik bilgilendirmesi
 
-Çayxana; hesap, arkadaşlık, mesajlaşma, Domino 365 ve bakiye özelliklerini çalıştırmak için bazı verileri kullanır.
+Çayxana; hesap, arkadaşlık, mesajlaşma, Domino 365, Domino 101 ve bakiye özelliklerini çalıştırmak için bazı verileri kullanır.
 
 • Giriş sırasında Firebase Authentication, hesabınızı ve değişmeyen kullanıcı kimliğinizi yönetir.
 • Ad ve avatar gibi profil bilgileri Firebase/Firestore'da saklanır. Oyuncu araması için ayrıca bir dizinde yalnızca herkese açık profil alanları tutulur.
 • Arkadaşlıklar, istekler ve sohbet mesajları bu özellikleri sunmak için Firestore'da saklanır. Sohbeti yalnızca iki tarafı görür. Bir şikâyeti incelemek gerekirse ilgili mesajları biz de okuyabiliriz.
-• Oyun sırasında oda ve hamle bilgileri çok oyunculu sunucuya gönderilir. Domino 365 istatistikleri ve bakiye bilgileri ilgili sunucu hizmetlerinde saklanabilir.
+• Oyun sırasında oda ve hamle bilgileri çok oyunculu sunucuya gönderilir. Domino 365 ve Domino 101 istatistikleri ve bakiye bilgileri ilgili sunucu hizmetlerinde saklanabilir.
 • Gönderdiğiniz hediyeler ve harcadığınız elmaslar işlem geçmişinize yazılır. Aldığınız hediyelerin türü, sayısı ve elmas değeri profilinizde ve zengin oyuncular sıralamasında tüm oyunculara görünür.
 • Bir oyuncuyu şikâyet ettiğinizde sizin ve o oyuncunun adı ve kimliği, şikâyet nedeni, zamanı ve ilgili oda veya sohbet kaydedilir. Bu kayıtları oyuncular göremez.
 • Engellediğiniz oyuncuların listesi saklanır. Engellenen oyuncuya bu bildirilmez.
@@ -46,7 +46,7 @@ Hesabınızı ve verilerinizi Profil bölümündeki "Hesabı sil" düğmesiyle k
 
 • Oda kurduğunuzda veya bir odaya katıldığınızda odanın tutarı bakiyenizden düşülür. Bakiyeniz yetersizse odaya giremezsiniz.
 • Oyun başlamadan odadan çıkarsanız tutar iade edilir.
-• Dört koltuğun tutarı ortak havuzu oluşturur ve kazanan takımın iki koltuğu arasında eşit bölünür.
+• Odadaki tüm koltukların tutarı ortak havuzu oluşturur. Dört kişilik oyunda havuz kazanan takımın iki koltuğu arasında eşit bölünür, iki kişilik oyunda ise tamamı kazanana verilir.
 • Sıra süreniz dolarsa sizin yerinize uygun bir taş rastgele oynanır. İnternetiniz kesilse de süre işlemeye devam eder.
 • Oyun başladıktan sonra çıkarsanız veya bağlantınız kesilip zamanında dönmezseniz tutarı kaybedersiniz, yerinize bot oynar ve o oyuna geri dönemezsiniz.
 • Oyun sunucu tarafından durdurulursa tutarın oyunculara iade edilmesi öngörülür.
@@ -69,7 +69,7 @@ Sizi rahatsız eden oyuncuyu uygulamadan şikâyet edebilir ve engelleyebilirsin
 • Hesap: Firebase Authentication size değişmeyen bir kimlik verir. Google ile giriş yaptığınızda Google hesabınızın adı, e-posta adresi ve profil resmi de ona iletilir. Google adınızın uzunluğu uygunsa ilk oyuncu adınız olur; bunu profilinizden değiştirebilirsiniz.
 • Diğer oyunculara görünen veriler: oyuncu adı, avatar, seviye, sıralamadaki sonuçlar ve aldığınız hediyeler. Masada gönderilen hediyeyi o masadaki herkes görür.
 • Arkadaşlık istekleri, arkadaş listesi, oyun davetleri ve sohbet mesajları.
-• Oyun hamleleri, Domino 365 istatistikleri, seviye, bakiye ve işlem geçmişi.
+• Oyun hamleleri, Domino 365 ve Domino 101 istatistikleri, seviye, bakiye ve işlem geçmişi.
 • Gönderdiğiniz hediyeler, engellediğiniz oyuncular ve yaptığınız veya hakkınızda yapılan şikâyetler: taraflar, neden, zaman ve ilgili oda veya sohbet.
 • Bildirim göndermek için cihazınızın bildirim kimliği. Hesaptan çıktığınızda uygulama onu silmeye çalışır.
 • Dil, ses ve titreşim gibi tercihler cihazınızda saklanır.

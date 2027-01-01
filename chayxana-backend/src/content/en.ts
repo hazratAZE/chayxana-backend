@@ -6,12 +6,12 @@ export const en: AppContent = {
     title: "Privacy policy",
     body: `Çayxana privacy information
 
-Çayxana uses some data to run accounts, friendships, chat, Domino 365 and the balance.
+Çayxana uses some data to run accounts, friendships, chat, Domino 365, Domino 101 and the balance.
 
 • When you sign in, Firebase Authentication manages your account and a permanent user identifier.
 • Profile data such as your name and avatar is stored in Firebase/Firestore. For the player search, only the public profile fields are also kept in a directory.
 • Friendships, requests and chat messages are stored in Firestore to provide these features. Only the two people in a chat can see it. If a report has to be looked into, we may read the messages concerned as well.
-• During a game, room and move data is sent to the multiplayer server. Domino 365 statistics and balance data may be stored in the related server services.
+• During a game, room and move data is sent to the multiplayer server. Domino 365 and Domino 101 statistics and balance data may be stored in the related server services.
 • The gifts you send and the diamonds you spend are recorded in your transaction history. The kind, number and diamond value of the gifts you receive are visible to all players on your profile and in the ranking of rich players.
 • When you report a player, your name and identifier and those of that player, the reason, the time and the room or chat concerned are stored. Players cannot see these records.
 • The list of players you have blocked is stored. A blocked player is not told about it.
@@ -46,7 +46,7 @@ You can delete your account and your data yourself with "Delete account" in the 
 
 • When you create or join a room, the stake of the room is taken from your balance. If your balance is too low, you cannot enter the room.
 • If you leave the room before the game starts, the stake is returned.
-• The stakes of the four seats form the pot, which is split equally between the two seats of the winning team.
+• The stakes of all seats in the room form the pot. In a game for four it is split equally between the two seats of the winning team; in a game for two all of it goes to the winner.
 • If your time to move runs out, a suitable tile is played for you at random. The time goes on even if your internet connection drops.
 • If you leave after the game has started, or your connection drops and you do not return in time, you lose the stake, a bot plays in your place and you cannot return to that game.
 • If the server stops the game, the stake is meant to be returned to the players.
@@ -69,7 +69,7 @@ You can report and block a player who bothers you in the app. Reports are looked
 • Account: Firebase Authentication gives you a permanent identifier. When you sign in with Google, the name, e-mail address and profile picture of your Google account are also passed to it. If your Google name has a suitable length, it becomes your first player name; you can change it in your profile.
 • Data visible to other players: your player name, avatar, level, results in the leaderboard and the gifts you received. A gift sent at a game table is seen by everybody at that table.
 • Friend requests, friend list, game invitations and chat messages.
-• Game moves, Domino 365 statistics, level, balance and transaction history.
+• Game moves, Domino 365 and Domino 101 statistics, level, balance and transaction history.
 • The gifts you send, the players you block, and reports made by you or about you: the people involved, the reason, the time and the room or chat concerned.
 • The notification identifier of your device, for sending notifications. The app tries to delete it when you sign out.
 • Choices such as language, sound and vibration are stored on your device.

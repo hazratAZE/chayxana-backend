@@ -324,10 +324,10 @@ describe("Domino 101 leaderboard", () => {
     assert.equal(rewards, undefined);
   });
 
-  it("has a week of its own and promises no reward", async () => {
+  it("has a week of its own with the same rewards", async () => {
     const result = await getDomino365Leaderboard({ game, period: "weekly", now }, database());
     assert.deepEqual(result.entries.map((entry) => [entry.uid, entry.level]), [["a", 10]]);
-    assert.equal(result.rewards, undefined);
+    assert.deepEqual(result.rewards, { coins: [1_000, 500, 250], minWins: 5 });
   });
 });
 

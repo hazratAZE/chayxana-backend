@@ -221,7 +221,7 @@ export async function fetchProfile(
  * Ranks the players by wins, from the counters `recordDomino365CompletedGame`
  * keeps: `domino365Stats` for all time, one collection per week for `weekly`.
  * Both only sort by one field, so no composite indexes are required. Domino 101
- * has the same collections under its own name, and no weekly rewards.
+ * has the same collections under its own name.
  */
 export async function getDomino365Leaderboard(
   options: {
@@ -271,7 +271,7 @@ export async function getDomino365Leaderboard(
     period,
     entries,
     ...(me ? { me } : {}),
-    ...(period === "weekly" && !is101 ? { rewards: WEEKLY_REWARDS } : {}),
+    ...(period === "weekly" ? { rewards: WEEKLY_REWARDS } : {}),
     updatedAt: now.toISOString(),
   };
 }

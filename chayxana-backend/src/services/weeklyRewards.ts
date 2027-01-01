@@ -1,8 +1,14 @@
 import { FieldValue, getFirestore, type Firestore } from "firebase-admin/firestore";
 import { getMessaging } from "firebase-admin/messaging";
 import { rankWeeklyPlayers, WEEKLY_REWARDS } from "./domino365Leaderboard.js";
+import {
+  DOMINO101_ROOM_TYPE,
+  DOMINO365_ROOM_TYPE,
+  DOMINO_GAME_TITLES,
+  type DominoRoomType,
+} from "../rooms/Domino365RoomListing.js";
 import { getFirebaseApp } from "./firebase.js";
-import { gameWeekId, WEEKLY_PLAYERS, WEEKLY_STATS } from "./gameWeek.js";
+import { gameWeekId, WEEKLY_PLAYERS, WEEKLY_STATS, WEEKLY_STATS_101 } from "./gameWeek.js";
 import { loadUserTokenTargets, sendPush, type PushMessaging } from "./pushDelivery.js";
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
@@ -11,6 +17,9 @@ const SETTLE_DELAY_MS = 10 * 60 * 1000;
 /** Weeks looked at, in case the server was down for longer. */
 const WEEKS_BACK = 4;
 const CHECK_INTERVAL_MS = 30 * 60 * 1000;
+
+/** Each game pays the best of its own week, so a player may win both. */
+const GAMES: readonly DominoRoomType[] = [DOMINO365_ROOM_TYPE, DOMINO101_ROOM_TYPE];
 
 export interface WeeklyWinner {
   uid: string;
@@ -22,8 +31,15 @@ export interface WeeklyWinner {
  * Pays the best players of a finished week, once: the payment and the mark on
  * the week are one transaction. Returns null when it was paid before.
  */
-export async function settleWeek(week: string, firestore: Firestore): Promise<WeeklyWinner[] | null> {
-  const weekRef = firestore.collection(WEEKLY_STATS).doc(week);
+export async function settleWeek(
+  week: string,
+  firestore: Firestore,
+  game: DominoRoomType = DOMINO365_ROOM_TYPE,
+): Promise<WeeklyWinner[] | null> {
+  const is365 = game === DOMINO365_ROOM_TYPE;
+  const weekRef = firestore.collection(is365 ? WEEKLY_STATS : WEEKLY_STATS_101).doc(week);
+  // Keeps the name it had before there was a second game.
+  const paymentId = is365 ? `weekly-reward-${week}` : `weekly-reward-${game}-${week}`;
   if ((await weekRef.get()).get("settledAt")) return null;
 
   return firestore.runTransaction(async (transaction) => {
@@ -45,11 +61,12 @@ export async function settleWeek(week: string, firestore: Firestore): Promise<We
       if (typeof balance !== "number" || !Number.isSafeInteger(balance) || balance < 0) return;
       const coins = WEEKLY_REWARDS.coins[index];
       transaction.update(wallets[index].ref, { coins: balance + coins, updatedAt: timestamp });
-      transaction.create(wallets[index].ref.collection("transactions").doc(`weekly-reward-${week}`), {
+      transaction.create(wallets[index].ref.collection("transactions").doc(paymentId), {
         type: "credit",
         currency: "coins",
         amount: coins,
         reason: "weekly_reward",
+        game,
         week,
         rank: index + 1,
         createdAt: timestamp,
@@ -70,22 +87,31 @@ export async function settleFinishedWeeks(
 ): Promise<void> {
   for (let back = WEEKS_BACK; back >= 1; back--) {
     const week = gameWeekId(new Date(now.getTime() - SETTLE_DELAY_MS - back * WEEK_MS));
-    const winners = await settleWeek(week, firestore);
-    if (!winners) continue;
-    console.log(`[weekly rewards] week ${week} settled, ${winners.length} rewarded`);
-    for (const { uid, rank, coins } of winners) {
-      try {
-        // No words that would need a translation.
-        await sendPush(
-          firestore, messaging, await loadUserTokenTargets(firestore, uid, "systemNotifications"), {
-            notification: { title: "🏆 Domino 365", body: `#${rank} · +${coins} Coin 🪙` },
-            data: { type: "weekly_reward", week },
-          },
-        );
-      } catch (error) {
-        // The Coins are there and listed in the balance either way.
-        console.error("[weekly rewards] push failed:", error);
-      }
+    for (const game of GAMES) await settleAndNotify(week, game, firestore, messaging);
+  }
+}
+
+async function settleAndNotify(
+  week: string,
+  game: DominoRoomType,
+  firestore: Firestore,
+  messaging: PushMessaging,
+): Promise<void> {
+  const winners = await settleWeek(week, firestore, game);
+  if (!winners) return;
+  console.log(`[weekly rewards] ${game} week ${week} settled, ${winners.length} rewarded`);
+  for (const { uid, rank, coins } of winners) {
+    try {
+      // No words that would need a translation.
+      await sendPush(
+        firestore, messaging, await loadUserTokenTargets(firestore, uid, "systemNotifications"), {
+          notification: { title: `🏆 ${DOMINO_GAME_TITLES[game]}`, body: `#${rank} · +${coins} Coin 🪙` },
+          data: { type: "weekly_reward", week },
+        },
+      );
+    } catch (error) {
+      // The Coins are there and listed in the balance either way.
+      console.error("[weekly rewards] push failed:", error);
     }
   }
 }

@@ -39,8 +39,8 @@ emulatorDescribe("weekly rewards (Firestore emulator)", () => {
     pushFails = false;
   });
 
-  async function player(uid: string, wins: number, { gamesPlayed = wins, week = WEEK, wallet = true } = {}) {
-    await firestore.doc(`domino365WeeklyStats/${week}/players/${uid}`)
+  async function player(uid: string, wins: number, { gamesPlayed = wins, week = WEEK, wallet = true, game = "domino365" } = {}) {
+    await firestore.doc(`${game}WeeklyStats/${week}/players/${uid}`)
       .set({ uid, wins, losses: 0, draws: 0, gamesPlayed, totalRounds: 1, level: 1 });
     if (wallet) await firestore.doc(`wallets/${uid}`).set({ coins: 10, diamonds: 2 });
     await firestore.doc(`userPushTokens/${uid}/fcmDevices/phone`).set({ uid, fcm_token: `token:${uid}` });
@@ -93,6 +93,29 @@ emulatorDescribe("weekly rewards (Firestore emulator)", () => {
     assert.deepEqual(sent.map((message) => [message.tokens, message.notification?.body]), [
       [["token:ben"], "#1 · +1000 Coin 🪙"], [["token:ann"], "#1 · +1000 Coin 🪙"],
     ]);
+  });
+
+  it("pays Domino 101 on its own, also to somebody who won both games", async () => {
+    await player("both", 9);
+    await player("only365", 7);
+    await player("both", 6, { game: "domino101" });
+    await player("only101", 8, { game: "domino101" });
+    await player("too-few", 4, { game: "domino101" });
+    const run = () => settleFinishedWeeks(firestore, messaging, new Date(MIDNIGHT + 3_600_000));
+    await Promise.all([run(), run()]);
+    await run();
+    assert.deepEqual(
+      await coins("both", "only365", "only101", "too-few"), [1_510, 510, 1_010, 10]);
+    const entries = await firestore.collection("wallets/both/transactions").get();
+    assert.deepEqual(
+      entries.docs.map((entry) => [entry.get("game"), entry.get("rank"), entry.get("amount")]).sort(),
+      [["domino101", 2, 500], ["domino365", 1, 1_000]],
+    );
+    assert.deepEqual(
+      sent.filter((message) => message.tokens[0] === "token:both")
+        .map((message) => message.notification?.title).sort(),
+      ["🏆 Domino 101", "🏆 Domino 365"],
+    );
   });
 
   it("pays even when the notification fails", async () => {

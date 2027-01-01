@@ -17,6 +17,6 @@ export function gameWeekId(now: Date): string {
  * week starts empty and only one collection has to be sorted.
  */
 export const WEEKLY_STATS = "domino365WeeklyStats";
-/** The same for Domino 101, which has a ranking of its own but no rewards. */
+/** The same for Domino 101, which has a ranking and rewards of its own. */
 export const WEEKLY_STATS_101 = "domino101WeeklyStats";
 export const WEEKLY_PLAYERS = "players";

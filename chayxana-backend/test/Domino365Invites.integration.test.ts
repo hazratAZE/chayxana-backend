@@ -26,7 +26,7 @@ describe("Domino 365 friend invites", () => {
   it("a bot gives its seat to the invited friend in a full room", async () => {
     const room = await ownerRoom(3);
     await assert.rejects(() => join(room, "friend"), /locked/);
-    assert.deepEqual(await invite(room, "owner", "friend"), { ok: true, stake: 100, game: "domino365" });
+    assert.deepEqual(await invite(room, "owner", "friend"), { ok: true, stake: 100, game: "domino365", seats: 4 });
     assert.deepEqual(names(room), ["uid-owner", "bot", "bot"]);
     await join(room, "friend");
     assert.deepEqual(names(room), ["uid-owner", "bot", "bot", "uid-friend"]);

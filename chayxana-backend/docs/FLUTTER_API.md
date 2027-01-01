@@ -617,12 +617,13 @@ class Domino365Service {
 
 Otaq: `domino101`, lobbi: `domino101-lobby`. Mesajlar, mərclər, botlar, dəvətlər və bağlantı qaydaları Domino 365 ilə eynidir. Fərqlər:
 
-- **2 oyunçu** (`maxPlayers: 2`), hərəsi ayrı komandadır (`A` və `B`). Qalib mərcin 2 mislini alır.
-- Hərəyə 7 daş, qalan 14 daş bazardadır: `stockCount` (state).
+- Otaq yaradılarkən `players: 2` (susmaya görə) və ya `players: 4` verilir; siyahıda `maxPlayers` kimi görünür.
+- **2 oyunçu:** hərəsi ayrı komandadır (`A` və `B`). **4 oyunçu:** 2-yə 2 komanda, qarşı-qarşıya oturanlar ortaqdır. Hər qalib mərcin 2 mislini alır.
+- Hərəyə 7 daş. 2 nəfərlikdə qalan 14 daş bazardadır: `stockCount` (state). 4 nəfərlikdə bazar yoxdur, oynaya bilməyən pas keçir.
 - Spinner yoxdur: masanın həmişə yalnız 2 ucu açıqdır.
 - Birinci raundu 1-1 açır. O, heç kimdə yoxdursa növbəti ən kiçik qoşa (2-2 … 6-6, sonra 0-0), qoşa da yoxdursa ən yüngül daş. Məcburi daş: `openingTileId` (state); boşdursa, istənilən daş olar. Sonrakı raundları əvvəlki raundun qalibi açır.
 - Uyğun daşı olmayan oyunçu `draw_tile` (`{}`) göndərir və bir daş alır; növbə onda qalır və ən azı 10 saniyəsi olur. Uyğun daş varkən və ya bazar boşkən `game_error` qayıdır.
 - Hər götürmədən sonra hamıya `tile_drawn` gedir: `{ playerId, count, stockCount }`. Daşın özü yalnız `your_hand` ilə sahibinə göndərilir.
-- Vaxt bitəndə server lazım olan qədər daş götürüb oynayır. Bazar boşdursa pas avtomatikdir; ardıcıl 2 pas raundu bağlayır.
-- Raundun qalibi rəqibin əlindəki xalı alır (yuvarlaqlaşdırılmır). Bağlanan raundda əli az olan qalibdir, bərabərlikdə heç kim xal almır. 101 xala çatan oyunu udur.
+- Vaxt bitəndə server lazım olan qədər daş götürüb oynayır. Bazar boşdursa pas avtomatikdir; oyunçu sayı qədər ardıcıl pas raundu bağlayır.
+- Raundun qalibi rəqib tərəfin əlindəki xalı alır (yuvarlaqlaşdırılmır). Bağlanan raundda əli az olan qalibdir, bərabərlikdə heç kim xal almır. 101 xala çatan oyunu udur.
 - Statistika `domino101Stats` və `domino101GameResults` kolleksiyalarındadır; XP və səviyyə ortaqdır (`domino365Stats`).

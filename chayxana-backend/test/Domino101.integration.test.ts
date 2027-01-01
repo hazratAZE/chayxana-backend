@@ -34,8 +34,8 @@ describe("Domino 101 rooms", () => {
     }
   }
 
-  async function start(names: string[], stake = 100) {
-    const room: any = await colyseus.createRoom("domino101", { stake });
+  async function start(names: string[], players?: number) {
+    const room: any = await colyseus.createRoom("domino101", { stake: 100, players });
     const clients: any[] = [];
     for (const name of names) {
       testBalances.set(`uid-${name}`, 100);
@@ -44,7 +44,7 @@ describe("Domino 101 rooms", () => {
       client.onMessage("*", (type: string, message: any) => client.messages.push({ type, message }));
       clients.push(client);
     }
-    if (names.length < 2) room.addOneAutoBot();
+    for (let i = names.length; i < (players ?? 2); i++) room.addOneAutoBot();
     readyUp(clients);
     await waitFor(() => room.state.status === "playing");
     return { room, clients };
@@ -95,6 +95,51 @@ describe("Domino 101 rooms", () => {
       stake: 250, status: "waiting", joinable: true,
     }]);
     assert.deepEqual(await read("domino365-lobby"), []);
+  });
+
+  it("seats four players in two teams when the creator asks for it", async () => {
+    const { room, clients } = await start(["a", "b", "c", "d"], 4);
+    assert.deepEqual([...room.state.players].map((player: any) => player.teamId), ["A", "B", "A", "B"]);
+    assert.equal(room.state.stockCount, 0);
+    assert.equal(room.state.openingTileId, "1-1");
+
+    room.statsRecordingStarted = true;
+    room.game.scores = { A: 90, B: 0 };
+    arrange(room, [["1-1"], ["5-6"], ["0-0"], ["0-2"]], []);
+    clients[0].send("play_tile", { tileId: "1-1" });
+    await waitFor(() => received(clients[3], "game_finished").length === 1);
+    assert.deepEqual(received(clients[3], "game_finished")[0].scores, { A: 103, B: 0 });
+    await waitFor(() => testBalances.get("uid-a") === 200 && testBalances.get("uid-c") === 200);
+    assert.deepEqual([testBalances.get("uid-b"), testBalances.get("uid-d")], [0, 0]);
+  });
+
+  it("waits for all four seats, lists the size and fills up with bots", async () => {
+    const room: any = await colyseus.createRoom("domino101", { stake: 100, players: 4 });
+    const clients = [
+      await colyseus.sdk.joinById(room.roomId, { token: "mock-token-a" }),
+      await colyseus.sdk.joinById(room.roomId, { token: "mock-token-b" }),
+    ];
+    readyUp(clients);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    assert.equal(room.state.status, "waiting");
+    const lobby: any = await colyseus.sdk.joinOrCreate("domino101-lobby");
+    const rooms = await new Promise<any[]>((resolve) => {
+      lobby.onMessage("rooms", resolve);
+      lobby.send("get_rooms");
+    });
+    assert.deepEqual([rooms[0].players, rooms[0].maxPlayers], [2, 4]);
+    room.addOneAutoBot();
+    room.addOneAutoBot();
+    await waitFor(() => room.state.status === "playing");
+  });
+
+  it("rejects any other number of players", async () => {
+    for (const players of [0, 1, 3, 5, "4"]) {
+      await assert.rejects(
+        () => colyseus.sdk.create("domino101", { stake: 100, players, token: "mock-token-x" }),
+        /Invalid Domino 101 player count/,
+      );
+    }
   });
 
   it("lets a player draw privately and keep the turn", async () => {

@@ -118,10 +118,10 @@ export class Domino365LobbyRoom extends Room {
         metadata.roomType === this.rules.roomType &&
         metadata.status === "waiting" &&
         metadata.joinable === true &&
-        metadata.maxPlayers === this.rules.seats &&
+        this.rules.seatOptions.includes(metadata.maxPlayers!) &&
         Number.isInteger(metadata.players) &&
         metadata.players! >= 0 &&
-        metadata.players! < this.rules.seats &&
+        metadata.players! < metadata.maxPlayers! &&
         Number.isInteger(metadata.stake) &&
         DOMINO365_ALLOWED_STAKES.includes(
           metadata.stake as (typeof DOMINO365_ALLOWED_STAKES)[number]
@@ -137,7 +137,7 @@ export class Domino365LobbyRoom extends Room {
       roomId: room.roomId,
       roomType: this.rules.roomType,
       players: metadata.players!,
-      maxPlayers: this.rules.seats,
+      maxPlayers: metadata.maxPlayers!,
       stake: metadata.stake!,
       status: metadata.status!,
       joinable: true,

@@ -38,5 +38,5 @@ export interface Domino365PublicRoomListing extends Domino365ListingMetadata {
 
 /** Answer of Domino365Room.holdSeatForInvite; crosses processes as JSON. */
 export type InviteSeatResult =
-  | { ok: true; stake: number; game?: DominoRoomType }
+  | { ok: true; stake: number; game?: DominoRoomType; seats?: number }
   | { ok: false; reason: "room_closed" | "room_full" | "already_in_room" };

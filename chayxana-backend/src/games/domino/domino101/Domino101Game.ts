@@ -21,16 +21,16 @@ import { dealBalancedDominoes } from "../shared/DominoSet.js";
 import type { DominoTile } from "../shared/DominoTile.js";
 
 /**
- * Domino 101: two players with seven tiles each, the other fourteen lie in the
- * stock. The table is one line without a spinner. Who cannot play draws until
- * a tile fits, and passes only once the stock is empty. The winner of a round
- * gets the pips left in the other hand; 101 points win the game.
+ * Domino 101 for two opponents or two teams of two. Everybody gets seven tiles;
+ * between two players the other fourteen lie in the stock, among four nothing
+ * is left. The table is one line without a spinner. Who cannot play draws until
+ * a tile fits, and passes only once the stock is empty. The side that wins a
+ * round gets the pips left on the other side; 101 points win the game.
  *
- * Each player is a team of one, so that rooms, scores and prizes work exactly
- * as in Domino 365.
+ * A single player is a team of one, so that rooms, scores and prizes work
+ * exactly as in Domino 365.
  */
 export const DOMINO101_TARGET_SCORE = 101;
-const PLAYER_COUNT = 2;
 
 export interface Domino101GameState extends Domino365GameState {
   stock: DominoTile[];
@@ -48,17 +48,19 @@ export function createDomino101Game(
   setup: Domino365PlayerSetup[],
   random?: () => number
 ): Domino101GameState {
-  if (setup.length !== PLAYER_COUNT) {
-    throw new Error("Domino 101 requires exactly 2 players");
+  if (setup.length !== 2 && setup.length !== 4) {
+    throw new Error("Domino 101 requires 2 or 4 players");
   }
-  if (setup[0].playerId === setup[1].playerId) {
+  if (new Set(setup.map((player) => player.playerId)).size !== setup.length) {
     throw new Error("Duplicate player ID");
   }
-  if (setup[0].teamId === setup[1].teamId) {
-    throw new Error("The players must be opponents");
+  // Partners sit opposite each other, so the turn alternates between the sides.
+  if (setup.some((player, index) =>
+    player.teamId === setup[(index + 1) % setup.length].teamId)) {
+    throw new Error("Neighbours must be opponents");
   }
 
-  const { hands, remaining } = dealBalancedDominoes(PLAYER_COUNT, random);
+  const { hands, remaining } = dealBalancedDominoes(setup.length, random);
   const players: Domino365GamePlayer[] = setup.map((player, index) => ({
     playerId: player.playerId,
     teamId: player.teamId,
@@ -95,7 +97,7 @@ function currentPlayerOf(game: Domino101GameState, playerId: string): Domino365G
 }
 
 const nextIndex = (game: Domino101GameState) =>
-  (game.currentPlayerIndex + 1) % PLAYER_COUNT;
+  (game.currentPlayerIndex + 1) % game.players.length;
 
 function withHand(
   game: Domino101GameState,
@@ -137,7 +139,7 @@ export function settleDomino101Round(
     A: scores.A + bonusPoints.A,
     B: scores.B + bonusPoints.B,
   };
-  // Only one player scores in a round, so both can never get there at once.
+  // Only one side scores in a round, so both can never get there at once.
   const sessionEnded = winner !== null && newScores[winner] >= DOMINO101_TARGET_SCORE;
 
   return {
@@ -240,7 +242,7 @@ export function passDomino101Turn(
     lastMoveScore: null,
     roundResult: null,
   };
-  return next.consecutivePasses >= PLAYER_COUNT
+  return next.consecutivePasses >= next.players.length
     ? finishRound(next, { type: "blocked" })
     : next;
 }
@@ -252,7 +254,7 @@ export function startNextDomino101Round(
   if (game.status === "finished") throw new Error("Game has already finished");
   if (game.status !== "round_ended") throw new Error("Current round has not ended");
 
-  const { hands, remaining } = dealBalancedDominoes(PLAYER_COUNT, random);
+  const { hands, remaining } = dealBalancedDominoes(game.players.length, random);
   const players = game.players.map((player, index) => ({ ...player, hand: hands[index] }));
   const starter = selectNextRoundStarter(game, players);
   return {

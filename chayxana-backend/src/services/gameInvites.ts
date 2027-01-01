@@ -75,16 +75,18 @@ export async function sendGameInvite(
 
   let stake: number;
   let game: DominoRoomType;
+  let seats: number;
   let senderName: string;
   try {
     const seat = await (dependencies.holdSeat ?? holdSeat)(input);
     if (seat.ok === false) throw new GameInviteError(seat.reason);
     stake = seat.stake;
     game = seat.game ?? DOMINO365_ROOM_TYPE;
+    seats = seat.seats ?? 4;
     senderName = await loadDisplayName(firestore, senderUid);
     // One invite per sender: a newer room replaces the older one.
     await firestore.collection("gameInvites").doc(recipientUid).collection("received").doc(senderUid)
-      .set({ senderUid, senderName, roomId, stake, game, createdAt: FieldValue.serverTimestamp() });
+      .set({ senderUid, senderName, roomId, stake, game, seats, createdAt: FieldValue.serverTimestamp() });
   } catch (error) {
     // The friend was not told anything, so let the sender try again.
     await markerRef.delete().catch((): void => {});

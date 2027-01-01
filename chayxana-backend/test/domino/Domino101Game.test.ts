@@ -76,7 +76,7 @@ describe("Domino 101 game", () => {
   });
 
   it("rejects a wrong number of players and partners", () => {
-    assert.throws(() => createDomino101Game([setup[0]]), /exactly 2/);
+    assert.throws(() => createDomino101Game([setup[0]]), /2 or 4 players/);
     assert.throws(() => createDomino101Game([setup[0], { playerId: "b", teamId: "A" }]), /opponents/);
   });
 
@@ -150,10 +150,65 @@ describe("Domino 101 game", () => {
     assert.equal(won.sessionWinnerTeamId, "A");
   });
 
-  it("finishes whole games with bot moves", () => {
+  const teams = [
+    ...setup,
+    { playerId: "c", teamId: "A" as const },
+    { playerId: "d", teamId: "B" as const },
+  ];
+
+  it("deals everything to four players, so 1-1 always opens", () => {
+    for (let seed = 0; seed < 50; seed++) {
+      const game = createDomino101Game(teams, seeded(seed));
+      assert.deepEqual(game.players.map((player) => player.hand.length), [7, 7, 7, 7]);
+      assert.equal(game.stock.length, 0);
+      assert.equal(game.openingTileId, "1-1");
+    }
+    assert.throws(() => createDomino101Game(teams.slice(0, 3)), /2 or 4 players/);
+    assert.throws(
+      () => createDomino101Game([teams[0], teams[2], teams[1], teams[3]]),
+      /opponents/,
+    );
+  });
+
+  /** Four hands in a round in progress; player a is to move. */
+  const teamTable = (...hands: string[][]): Domino101GameState => {
+    const game = createDomino101Game(teams, seeded(1));
+    return {
+      ...game,
+      players: game.players.map((player, index) => ({ ...player, hand: hands[index].map(t) })),
+      openingTileId: null,
+      currentPlayerIndex: 0,
+    };
+  };
+
+  it("gives a team the pips of both opponents, not those of the partner", () => {
+    const game = playDomino101Tile(teamTable(["1-1"], ["5-6"], ["6-6"], ["0-2"]), "a", "1-1");
+    assert.deepEqual(game.scores, { A: 13, B: 0 });
+    assert.equal(startNextDomino101Round(game).players
+      .findIndex((player) => player.playerId === "a"), 0);
+  });
+
+  it("is blocked among four only after four passes, by team totals", () => {
+    let game = teamTable(["1-1", "6-6"], ["0-2"], ["0-0"], ["5-5"]);
+    game = playDomino101Tile(game, "a", "1-1");
+    for (const playerId of ["b", "c", "d"]) {
+      game = passDomino101Turn(game, playerId);
+      assert.equal(game.status, "playing");
+    }
+    game = passDomino101Turn(game, "a");
+    // A single player of A holds the most, but so does team A: 12 against 12.
+    assert.equal(game.roundResult?.bonusReason, "blocked_tie");
+
+    let won = teamTable(["1-1", "6-6"], ["2-2"], ["0-0"], ["5-5"]);
+    won = playDomino101Tile(won, "a", "1-1");
+    for (const playerId of ["b", "c", "d", "a"]) won = passDomino101Turn(won, playerId);
+    assert.deepEqual(won.scores, { A: 14, B: 0 });
+  });
+
+  for (const players of [setup, teams]) it(`finishes whole games of ${players.length} with bot moves`, () => {
     for (let seed = 0; seed < 100; seed++) {
       const random = seeded(seed);
-      let game = createDomino101Game(setup, random);
+      let game = createDomino101Game(players, random);
       for (let step = 0; game.status !== "finished"; step++) {
         assert.ok(step < 5000, "the game does not end");
         if (game.status === "round_ended") {

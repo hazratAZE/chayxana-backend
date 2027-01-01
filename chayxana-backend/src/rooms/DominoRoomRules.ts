@@ -29,6 +29,8 @@ import {
 export interface DominoRoomRules {
   roomType: DominoRoomType;
   seats: number;
+  /** Every size a room of this game may have; the lobby lists them all. */
+  seatOptions: readonly number[];
   create(setup: Domino365PlayerSetup[]): Domino365GameState;
   play(game: Domino365GameState, playerId: string, tileId: string, endId?: string): Domino365GameState;
   pass(game: Domino365GameState, playerId: string): Domino365GameState;
@@ -45,6 +47,7 @@ export interface DominoRoomRules {
 export const DOMINO365_RULES: DominoRoomRules = {
   roomType: DOMINO365_ROOM_TYPE,
   seats: 4,
+  seatOptions: [4],
   create: (setup) => createDomino365Game(setup),
   play: playDomino365GameTile,
   pass: passDomino365GameTurn,
@@ -63,9 +66,11 @@ export const DOMINO365_RULES: DominoRoomRules = {
 // The room only ever passes back the states that `create` made.
 const as101 = (game: Domino365GameState) => game as Domino101GameState;
 
+/** Two opponents with a stock. */
 export const DOMINO101_RULES: DominoRoomRules = {
   roomType: DOMINO101_ROOM_TYPE,
   seats: 2,
+  seatOptions: [2, 4],
   create: (setup) => createDomino101Game(setup),
   play: (game, ...move) => playDomino101Tile(as101(game), ...move),
   pass: (game, playerId) => passDomino101Turn(as101(game), playerId),
@@ -78,3 +83,6 @@ export const DOMINO101_RULES: DominoRoomRules = {
     game.board.tiles.length === 0 ? as101(game).openingTileId ?? "" : "",
   draw: (game, playerId) => drawDomino101Tile(as101(game), playerId),
 };
+
+/** Two teams of two; all tiles are dealt, so the stock is empty. */
+export const DOMINO101_TEAM_RULES: DominoRoomRules = { ...DOMINO101_RULES, seats: 4 };

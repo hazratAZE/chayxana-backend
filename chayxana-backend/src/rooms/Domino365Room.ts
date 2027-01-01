@@ -454,7 +454,12 @@ export class Domino365Room extends Room<{
       this.removeWaitingSeat(botIndex);
     }
     void this.syncPublicListing();
-    return { ok: true, stake: this.stake, game: this.rules.roomType };
+    return {
+      ok: true,
+      stake: this.stake,
+      game: this.rules.roomType,
+      seats: this.rules.seats,
+    };
   }
 
   private playerOf(uid: string): Domino365RoomPlayer | undefined {

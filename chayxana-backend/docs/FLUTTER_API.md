@@ -327,6 +327,7 @@ Raund hər hansı səbəbdən bitdikdə (daşlar qurtardıqda və ya bloklandıq
   "remainingHands": {
     "<playerId>": [{ "id": "3-4", "left": 3, "right": 4 }]
   },
+  "handPoints": { "<playerId>": 7 },
   "bonusReason": "player_finished",
   "endgameMode": false,
   "sessionEnded": false,
@@ -334,6 +335,7 @@ Raund hər hansı səbəbdən bitdikdə (daşlar qurtardıqda və ya bloklandıq
   "bothTeamsReachedTarget": false
 }
 ```
+- `handPoints`: hər oyunçunun əlində qalan xal. Əldə yalnız 0-0 qalıbsa, o, 10 xal sayılır; yanında başqa daş varsa, 0. `remainingPips` bu xalların komanda cəmidir.
 - `bonusReason` mümkün dəyərləri (`Domino365RoundManager.ts:57-61`):
   - `"player_finished"`: Oyunçulardan biri bütün daşlarını bitirdi.
   - `"blocked"`: Oyun bloklandı (4 pas), daha az xalı qalan komanda bonus qazandı.

@@ -61,6 +61,33 @@ describe("Domino365RoundManager", () => {
     assert.equal(result.bonusReason, "player_finished");
   });
 
+  it("counts a 0-0 that is all alone as 10, and as 0 beside another tile", () => {
+    const pips = (third: DominoTile[], fourth: DominoTile[]) => settleDomino365Round(createInput(
+      [player("p1", "A", []), player("p2", "A", []), player("p3", "B", third), player("p4", "B", fourth)],
+      { type: "player_finished", playerId: "p1" }
+    ));
+    const alone = pips([tile(0, 0)], [tile(0, 5)]);
+    assert.equal(alone.remainingPips.B, 15);
+    assert.equal(alone.bonusPoints.A, 15);
+    assert.equal(pips([tile(0, 0), tile(0, 1)], [tile(0, 5)]).remainingPips.B, 6);
+    // Each hand stands for itself: the other tiles of the partner do not matter.
+    assert.equal(pips([tile(0, 0)], [tile(6, 6), tile(5, 6)]).remainingPips.B, 33);
+  });
+
+  it("decides a blocked round with the 10 points of a lone 0-0", () => {
+    const result = settleDomino365Round(createInput(
+      [
+        player("p1", "A", [tile(0, 0)]), player("p2", "A", [tile(0, 1)]),
+        player("p3", "B", [tile(0, 4)]), player("p4", "B", [tile(0, 5)]),
+      ],
+      { type: "blocked" }
+    ));
+    // 11 against 9; as plain pips it would have been 1 against 9.
+    assert.deepEqual(result.remainingPips, { A: 11, B: 9 });
+    assert.equal(result.roundWinnerTeamId, "B");
+    assert.deepEqual(result.bonusPoints, { A: 0, B: 10 });
+  });
+
   it("should award the lower-pip team when the round is blocked", () => {
     const input = createInput(
       [

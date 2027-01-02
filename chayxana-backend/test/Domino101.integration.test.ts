@@ -133,6 +133,16 @@ describe("Domino 101 rooms", () => {
     await waitFor(() => room.state.status === "playing");
   });
 
+  it("gives the winner 10 points for a lone 0-0", async () => {
+    const { room, clients } = await start(["a", "b"]);
+    arrange(room, [["1-1"], ["0-0"]], []);
+    clients[0].send("play_tile", { tileId: "1-1" });
+    await waitFor(() => received(clients[0], "round_ended").length === 1);
+    const event = received(clients[0], "round_ended")[0];
+    assert.deepEqual(event.handPoints, { [clients[0].sessionId]: 0, [clients[1].sessionId]: 10 });
+    assert.deepEqual(event.scores, { A: 10, B: 0 });
+  });
+
   it("rejects any other number of players", async () => {
     for (const players of [0, 1, 3, 5, "4"]) {
       await assert.rejects(

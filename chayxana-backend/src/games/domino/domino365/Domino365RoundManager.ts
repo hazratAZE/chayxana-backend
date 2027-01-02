@@ -1,4 +1,4 @@
-import type { DominoTile } from "../shared/DominoTile.js";
+import { dominoHandPoints, type DominoTile } from "../shared/DominoTile.js";
 
 export type Domino365TeamId = "A" | "B";
 
@@ -97,9 +97,8 @@ function calculateTeamRemainingPips(
       ) {
         throw new Error("Invalid domino tile");
       }
-
-      result[player.teamId] += tile.left + tile.right;
     }
+    result[player.teamId] += dominoHandPoints(player.hand);
   }
 
   return result;

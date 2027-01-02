@@ -400,7 +400,7 @@ describe("Domino365Game", () => {
     const players = game.players.map((player) => ({
       ...player,
       hand: player.teamId === "A"
-        ? [tile(0, 0, `${player.playerId}-00`)]
+        ? [tile(0, 1, `${player.playerId}-01`)]
         : [tile(0, 6, `${player.playerId}-06`)],
     }));
     const result = settleDomino365Round({

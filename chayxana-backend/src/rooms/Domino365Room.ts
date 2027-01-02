@@ -34,6 +34,7 @@ import {
   type InviteSeatResult,
 } from "./Domino365RoomListing.js";
 import { DOMINO365_RULES, type DominoRoomRules } from "./DominoRoomRules.js";
+import { dominoHandPoints } from "../games/domino/shared/DominoTile.js";
 import { pickBotAvatar } from "./botAvatar.js";
 import { pickBotName } from "./botName.js";
 import { getBotMoveDelayMs, SHUFFLE_ANIMATION_MS } from "./botMoveDelay.js";
@@ -1114,6 +1115,13 @@ export class Domino365Room extends Room<{
         this.game.players.map((player) => [
           player.playerId,
           player.hand.map(({ id, left, right }) => ({ id, left, right })),
+        ])
+      ),
+      // The app shows these instead of adding the tiles up by rules of its own.
+      handPoints: Object.fromEntries(
+        this.game.players.map((player) => [
+          player.playerId,
+          dominoHandPoints(player.hand),
         ])
       ),
       bonusReason: result.bonusReason,

@@ -18,7 +18,7 @@ import type {
   Domino365TeamId,
 } from "../domino365/Domino365RoundManager.js";
 import { dealBalancedDominoes } from "../shared/DominoSet.js";
-import type { DominoTile } from "../shared/DominoTile.js";
+import { dominoHandPoints, type DominoTile } from "../shared/DominoTile.js";
 
 /**
  * Domino 101 for two opponents or two teams of two. Everybody gets seven tiles;
@@ -115,9 +115,7 @@ export function settleDomino101Round(
 ): Domino365RoundResult {
   const remainingPips = { A: 0, B: 0 };
   for (const player of players) {
-    for (const tile of player.hand) {
-      remainingPips[player.teamId] += tile.left + tile.right;
-    }
+    remainingPips[player.teamId] += dominoHandPoints(player.hand);
   }
 
   let winner: Domino365TeamId | null = null;

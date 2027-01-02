@@ -140,6 +140,19 @@ describe("Domino 101 game", () => {
     assert.equal(next.players[next.currentPlayerIndex].playerId, tie.roundStartingPlayerId);
   });
 
+  it("counts 0-0 as 10 when it is all alone, and as 0 otherwise", () => {
+    const finish = (b: string[]) =>
+      playDomino101Tile(table(["1-1"], b), "a", "1-1").scores;
+    assert.deepEqual(finish(["0-0"]), { A: 10, B: 0 });
+    assert.deepEqual(finish(["0-0", "0-5"]), { A: 5, B: 0 });
+
+    // Blocked: the lone 0-0 loses against 4 pips.
+    let game = table(["1-1", "2-2"], ["0-0"]);
+    game = playDomino101Tile(game, "a", "1-1");
+    game = passDomino101Turn(passDomino101Turn(game, "b"), "a");
+    assert.deepEqual(game.scores, { A: 10, B: 0 });
+  });
+
   it("ends at 101 points", () => {
     const players = table([], ["5-6"]).players;
     const reason = { type: "player_finished", playerId: "a" } as const;
@@ -189,20 +202,21 @@ describe("Domino 101 game", () => {
   });
 
   it("is blocked among four only after four passes, by team totals", () => {
-    let game = teamTable(["1-1", "6-6"], ["0-2"], ["0-0"], ["5-5"]);
+    let game = teamTable(["1-1", "6-6"], ["0-2"], ["2-3"], ["5-5", "0-5"]);
     game = playDomino101Tile(game, "a", "1-1");
     for (const playerId of ["b", "c", "d"]) {
       game = passDomino101Turn(game, playerId);
       assert.equal(game.status, "playing");
     }
     game = passDomino101Turn(game, "a");
-    // A single player of A holds the most, but so does team A: 12 against 12.
+    // 12 + 5 against 2 + 15, although the fullest hand is in team B.
     assert.equal(game.roundResult?.bonusReason, "blocked_tie");
 
     let won = teamTable(["1-1", "6-6"], ["2-2"], ["0-0"], ["5-5"]);
     won = playDomino101Tile(won, "a", "1-1");
     for (const playerId of ["b", "c", "d", "a"]) won = passDomino101Turn(won, playerId);
-    assert.deepEqual(won.scores, { A: 14, B: 0 });
+    // 12 + 10 for the lone 0-0 against 14; as plain pips team A would have won.
+    assert.deepEqual(won.scores, { A: 0, B: 22 });
   });
 
   for (const players of [setup, teams]) it(`finishes whole games of ${players.length} with bot moves`, () => {

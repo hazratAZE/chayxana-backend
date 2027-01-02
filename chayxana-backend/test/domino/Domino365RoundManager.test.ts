@@ -74,6 +74,61 @@ describe("Domino365RoundManager", () => {
     assert.equal(pips([tile(0, 0)], [tile(6, 6), tile(5, 6)]).remainingPips.B, 33);
   });
 
+  const tie = (carriedPoints = 0, scores = { A: 0, B: 0 }, endgameMode = false) => ({
+    ...createInput(
+      [
+        player("p1", "A", [tile(6, 6)]), player("p2", "A", []),
+        player("p3", "B", [tile(0, 6)]), player("p4", "B", [tile(1, 5)]),
+      ],
+      { type: "blocked" }, scores, endgameMode
+    ),
+    carriedPoints,
+  });
+  const win = (carriedPoints: number, scores = { A: 0, B: 0 }, endgameMode = false) => ({
+    ...createInput(
+      [
+        player("p1", "A", [tile(0, 2)]), player("p2", "A", []),
+        player("p3", "B", []), player("p4", "B", [tile(6, 6)]),
+      ],
+      { type: "player_finished", playerId: "p3" }, scores, endgameMode
+    ),
+    carriedPoints,
+  });
+
+  it("keeps the points of both teams after a blocked tie, again and again", () => {
+    const first = settleDomino365Round(tie());
+    assert.equal(first.bonusReason, "blocked_tie");
+    assert.equal(first.roundWinnerTeamId, null);
+    assert.deepEqual(first.scores, { A: 0, B: 0 });
+    assert.equal(first.carriedPoints, 24);
+    assert.equal(settleDomino365Round(tie(24)).carriedPoints, 48);
+  });
+
+  it("adds them to the hand points of the next winner, rounded together", () => {
+    const result = settleDomino365Round(win(24));
+    // 2 + 24 = 26
+    assert.deepEqual(result.bonusPoints, { A: 0, B: 25 });
+    assert.equal(result.carriedPointsWon, 24);
+    assert.equal(result.carriedPoints, 0);
+    assert.deepEqual(settleDomino365Round(win(0)).bonusPoints, { A: 0, B: 0 });
+  });
+
+  it("gives them to the winner of a blocked round as well", () => {
+    const input = tie(24);
+    input.players[0] = player("p1", "A", [tile(0, 4)]);
+    const result = settleDomino365Round(input);
+    // 12 + 24 = 36
+    assert.deepEqual(result.bonusPoints, { A: 35, B: 0 });
+    assert.equal(result.carriedPoints, 0);
+  });
+
+  it("pays what was kept even after 300, but keeps nothing new then", () => {
+    assert.deepEqual(settleDomino365Round(win(24, { A: 310, B: 100 }, true)).bonusPoints, { A: 0, B: 25 });
+    const late = settleDomino365Round(tie(24, { A: 310, B: 305 }, true));
+    assert.equal(late.carriedPoints, 24);
+    assert.deepEqual(late.bonusPoints, { A: 0, B: 0 });
+  });
+
   it("decides a blocked round with the 10 points of a lone 0-0", () => {
     const result = settleDomino365Round(createInput(
       [

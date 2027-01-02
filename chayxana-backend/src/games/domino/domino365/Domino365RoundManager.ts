@@ -30,6 +30,9 @@ export interface Domino365RoundInput {
 
   // Əvvəlki raundda 300 xal qaydası aktivləşibsə true.
   endgameMode: boolean;
+
+  /** Kept from blocked rounds that ended in a tie; 0 by default. */
+  carriedPoints?: number;
 }
 
 export interface Domino365RoundResult {
@@ -65,6 +68,14 @@ export interface Domino365RoundResult {
     | "blocked_tie"
     | "endgame_no_bonus"
     | "knockout";
+
+  /**
+   * Kept for the winner of the next round: after a blocked tie the points of
+   * both sides, on top of what was kept before.
+   */
+  carriedPoints: number;
+  /** What the winner of this round got of them, before any rounding. */
+  carriedPointsWon: number;
 
   /** The match was won by a single move, whatever the scores. */
   knockout?: boolean;
@@ -186,6 +197,8 @@ export function settleDomino365Knockout(
     roundWinnerTeamId: winner.teamId,
     roundFinisherPlayerId: null,
     bonusReason: "knockout",
+    carriedPoints: 0,
+    carriedPointsWon: 0,
     knockout: true,
   };
 }
@@ -219,6 +232,10 @@ export function settleDomino365Round(
     A: 0,
     B: 0,
   };
+  const kept = input.carriedPoints ?? 0;
+  // Somebody has won the round: what was kept goes to the winner.
+  const carriedPointsWon = roundWinnerTeamId ? kept : 0;
+  let carriedPoints = kept - carriedPointsWon;
 
   let bonusReason: Domino365RoundResult["bonusReason"];
 
@@ -230,6 +247,10 @@ export function settleDomino365Round(
     input.scores.B >= ENDGAME_SCORE
   ) {
     bonusReason = "endgame_no_bonus";
+    // The points kept were won before the 300, so they are still paid out.
+    if (roundWinnerTeamId) {
+      bonusPoints[roundWinnerTeamId] = roundToNearestFive(carriedPointsWon);
+    }
   } else if (input.endReason.type === "player_finished") {
     const finishingPlayerId = input.endReason.playerId;
     const finishingPlayer = input.players.find(
@@ -241,20 +262,21 @@ export function settleDomino365Round(
       winningTeam === "A" ? "B" : "A";
 
     bonusPoints[winningTeam] = roundToNearestFive(
-      remainingPips[losingTeam]
+      remainingPips[losingTeam] + carriedPointsWon
     );
 
     bonusReason = "player_finished";
   } else {
     // Bloklanmış raund: daha az pip qalan komanda qalibdir.
     if (remainingPips.A < remainingPips.B) {
-      bonusPoints.A = roundToNearestFive(remainingPips.B);
+      bonusPoints.A = roundToNearestFive(remainingPips.B + carriedPointsWon);
       bonusReason = "blocked";
     } else if (remainingPips.B < remainingPips.A) {
-      bonusPoints.B = roundToNearestFive(remainingPips.A);
+      bonusPoints.B = roundToNearestFive(remainingPips.A + carriedPointsWon);
       bonusReason = "blocked";
     } else {
-      // Bərabərlikdə heç kim bonus qazanmır.
+      // Bərabərlikdə hər iki tərəfin xalı növbəti raundun qalibi üçün saxlanılır.
+      carriedPoints += remainingPips.A + remainingPips.B;
       bonusReason = "blocked_tie";
     }
   }
@@ -302,5 +324,7 @@ export function settleDomino365Round(
     roundWinnerTeamId,
     roundFinisherPlayerId,
     bonusReason,
+    carriedPoints,
+    carriedPointsWon,
   };
 }

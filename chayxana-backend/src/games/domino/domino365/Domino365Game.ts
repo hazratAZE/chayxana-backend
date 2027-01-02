@@ -56,6 +56,9 @@ export interface Domino365GameState {
   roundStartingTeamId: Domino365TeamId;
   consecutivePasses: number;
 
+  /** Kept for the winner of the next round; see Domino365RoundResult. */
+  carriedPoints: number;
+
   endgameMode: boolean;
   roundNumber: number;
   status: Domino365GameStatus;
@@ -126,6 +129,7 @@ export function createDomino365Game(
     roundStartingPlayerId: firstPlayer.playerId,
     roundStartingTeamId: firstPlayer.teamId,
     consecutivePasses: 0,
+    carriedPoints: 0,
 
     endgameMode: false,
     roundNumber: 1,
@@ -210,12 +214,14 @@ function finishRound(
     scores,
     endReason,
     endgameMode: game.endgameMode,
+    carriedPoints: game.carriedPoints,
   });
 
   return {
     ...game,
     players,
     scores: result.scores,
+    carriedPoints: result.carriedPoints,
     endgameMode: result.endgameMode,
     status: result.sessionEnded ? "finished" : "round_ended",
     roundResult: result,
@@ -297,6 +303,7 @@ export function playDomino365GameTile(
     return {
       ...nextGame,
       status: "finished",
+      carriedPoints: 0,
       roundResult: settleDomino365Knockout(
         nextPlayers, nextScores, playerId, game.endgameMode
       ),

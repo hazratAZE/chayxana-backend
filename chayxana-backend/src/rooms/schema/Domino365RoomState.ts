@@ -88,6 +88,9 @@ export const Domino365RoomState = schema({
 
   /** Domino 101: ilk gedişin daşı; boşdursa, məcburi daş yoxdur. */
   openingTileId: t.string().default(""),
+
+  /** Bərabər bağlanan raundlardan növbəti raundun qalibi üçün saxlanılan xal. */
+  carriedPoints: t.number().default(0),
 });
 
 export type Domino365RoomState =

@@ -1095,6 +1095,7 @@ export class Domino365Room extends Room<{
 
     this.state.stockCount = this.rules.stockCount(game);
     this.state.openingTileId = this.rules.openingTileId(game);
+    this.state.carriedPoints = game.carriedPoints;
 
     this.state.winnerTeamId =
       game.roundResult?.sessionWinnerTeamId ?? "";
@@ -1125,6 +1126,8 @@ export class Domino365Room extends Room<{
         ])
       ),
       bonusReason: result.bonusReason,
+      carriedPoints: result.carriedPoints,
+      carriedPointsWon: result.carriedPointsWon,
       endgameMode: result.endgameMode,
       sessionEnded: result.sessionEnded,
       sessionWinnerTeamId: result.sessionWinnerTeamId,

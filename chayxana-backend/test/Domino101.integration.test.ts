@@ -143,6 +143,19 @@ describe("Domino 101 rooms", () => {
     assert.deepEqual(event.scores, { A: 10, B: 0 });
   });
 
+  it("shows everybody the points kept after a tie", async () => {
+    const { room, clients } = await start(["a", "b"]);
+    arrange(room, [["1-1", "2-2"], ["0-4"]], []);
+    clients[0].send("play_tile", { tileId: "1-1" });
+    await waitFor(() => received(clients[1], "round_ended").length === 1);
+    const event = received(clients[1], "round_ended")[0];
+    assert.deepEqual([event.carriedPoints, event.carriedPointsWon], [8, 0]);
+    assert.equal(room.state.carriedPoints, 8);
+    for (const client of clients) client.send("ready");
+    await waitFor(() => room.state.status === "playing" && room.state.roundNumber === 2);
+    assert.equal(room.state.carriedPoints, 8);
+  });
+
   it("rejects any other number of players", async () => {
     for (const players of [0, 1, 3, 5, "4"]) {
       await assert.rejects(
@@ -155,6 +168,9 @@ describe("Domino 101 rooms", () => {
   it("lets a player draw privately and keep the turn", async () => {
     const { room, clients } = await start(["a", "b"]);
     arrange(room, [["1-1", "5-5"], ["0-2", "0-3"]], ["4-4", "1-6"]);
+    // The hand that was really dealt is random and may hold any tile.
+    await waitFor(() => received(clients[0], "your_hand").length > 0);
+    const dealt = received(clients[0], "your_hand").length;
     clients[0].send("play_tile", { tileId: "1-1" });
     await waitFor(() => room.state.currentPlayerId === clients[1].sessionId);
 
@@ -168,7 +184,7 @@ describe("Domino 101 rooms", () => {
     assert.deepEqual(received(clients[0], "tile_drawn")[0], {
       playerId: clients[1].sessionId, count: 1, stockCount: 1,
     });
-    assert.ok(!JSON.stringify(received(clients[0], "your_hand")).includes("4-4"));
+    assert.ok(!JSON.stringify(received(clients[0], "your_hand").slice(dealt)).includes("4-4"));
     assert.ok(room.state.turnDurationMs >= 10_000 && room.state.turnDurationMs <= 25_000);
   });
 

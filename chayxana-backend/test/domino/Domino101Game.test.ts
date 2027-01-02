@@ -119,7 +119,7 @@ describe("Domino 101 game", () => {
     assert.equal(next.roundNumber, 2);
   });
 
-  it("is blocked after both pass: the lighter hand wins, a tie brings nothing", () => {
+  it("is blocked after both pass: the lighter hand wins, a tie is kept for the next winner", () => {
     const blocked = (b: string[]) => {
       let game = table(["1-1", "2-2"], b);
       game = playDomino101Tile(game, "a", "1-1");
@@ -138,6 +138,15 @@ describe("Domino 101 game", () => {
     // Nobody has won, so the same player starts again.
     const next = startNextDomino101Round(tie);
     assert.equal(next.players[next.currentPlayerIndex].playerId, tie.roundStartingPlayerId);
+
+    // 4 against 4; the next winner gets them on top of the 11 in the other hand.
+    assert.equal(tie.carriedPoints, 8);
+    assert.equal(next.carriedPoints, 8);
+    const won2 = playDomino101Tile(
+      { ...table(["1-1"], ["5-6"]), carriedPoints: next.carriedPoints }, "a", "1-1");
+    assert.deepEqual(won2.scores, { A: 19, B: 0 });
+    assert.equal(won2.roundResult?.carriedPointsWon, 8);
+    assert.equal(won2.carriedPoints, 0);
   });
 
   it("counts 0-0 as 10 when it is all alone, and as 0 otherwise", () => {

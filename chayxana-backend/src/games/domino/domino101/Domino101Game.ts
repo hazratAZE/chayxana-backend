@@ -81,6 +81,7 @@ export function createDomino101Game(
     roundStartingPlayerId: players[starter].playerId,
     roundStartingTeamId: players[starter].teamId,
     consecutivePasses: 0,
+    carriedPoints: 0,
     endgameMode: false,
     roundNumber: 1,
     status: "playing",
@@ -111,7 +112,8 @@ function withHand(
 export function settleDomino101Round(
   players: Domino365GamePlayer[],
   scores: { A: number; B: number },
-  endReason: Domino365RoundEndReason
+  endReason: Domino365RoundEndReason,
+  kept = 0
 ): Domino365RoundResult {
   const remainingPips = { A: 0, B: 0 };
   for (const player of players) {
@@ -132,7 +134,8 @@ export function settleDomino101Round(
   }
 
   const bonusPoints = { A: 0, B: 0 };
-  if (winner) bonusPoints[winner] = remainingPips[winner === "A" ? "B" : "A"];
+  // After a tie the points of both sides are kept for whoever wins next.
+  if (winner) bonusPoints[winner] = remainingPips[winner === "A" ? "B" : "A"] + kept;
   const newScores = {
     A: scores.A + bonusPoints.A,
     B: scores.B + bonusPoints.B,
@@ -147,6 +150,8 @@ export function settleDomino101Round(
     endgameMode: false,
     sessionEnded,
     sessionWinnerTeamId: sessionEnded ? winner : null,
+    carriedPoints: winner ? 0 : kept + remainingPips.A + remainingPips.B,
+    carriedPointsWon: winner ? kept : 0,
     bothTeamsReachedTarget: false,
     roundWinnerTeamId: winner,
     roundFinisherPlayerId: finisherId,
@@ -160,10 +165,13 @@ function finishRound(
   game: Domino101GameState,
   endReason: Domino365RoundEndReason
 ): Domino101GameState {
-  const roundResult = settleDomino101Round(game.players, game.scores, endReason);
+  const roundResult = settleDomino101Round(
+    game.players, game.scores, endReason, game.carriedPoints
+  );
   return {
     ...game,
     scores: roundResult.scores,
+    carriedPoints: roundResult.carriedPoints,
     status: roundResult.sessionEnded ? "finished" : "round_ended",
     roundResult,
   };

@@ -328,6 +328,8 @@ Raund hər hansı səbəbdən bitdikdə (daşlar qurtardıqda və ya bloklandıq
     "<playerId>": [{ "id": "3-4", "left": 3, "right": 4 }]
   },
   "handPoints": { "<playerId>": 7 },
+  "carriedPoints": 0,
+  "carriedPointsWon": 0,
   "bonusReason": "player_finished",
   "endgameMode": false,
   "sessionEnded": false,
@@ -336,10 +338,11 @@ Raund hər hansı səbəbdən bitdikdə (daşlar qurtardıqda və ya bloklandıq
 }
 ```
 - `handPoints`: hər oyunçunun əlində qalan xal. Əldə yalnız 0-0 qalıbsa, o, 10 xal sayılır; yanında başqa daş varsa, 0. `remainingPips` bu xalların komanda cəmidir.
+- `carriedPoints`: növbəti raundun qalibi üçün saxlanılan xal (state-də də var). Bağlanan raundda hər iki tərəfin əli bərabərdirsə, ikisinin cəmi buraya əlavə olunur; ardıcıl bərabərliklərdə yığılır. `carriedPointsWon`: bu raundun qalibinin saxlanılandan aldığı xal; `bonusPoints`-ə artıq daxildir (365-də cəm 5-ə yuvarlaqlaşır, 300 xaldan sonra yeni xal saxlanılmır, əvvəlki ödənilir).
 - `bonusReason` mümkün dəyərləri (`Domino365RoundManager.ts:57-61`):
   - `"player_finished"`: Oyunçulardan biri bütün daşlarını bitirdi.
   - `"blocked"`: Oyun bloklandı (4 pas), daha az xalı qalan komanda bonus qazandı.
-  - `"blocked_tie"`: Oyun bloklandı və hər iki komandanın qalan daş xalı bərabər oldu (bonus verilmir).
+  - `"blocked_tie"`: Oyun bloklandı və hər iki komandanın qalan daş xalı bərabər oldu (xallar növbəti raundun qalibinə saxlanılır).
   - `"knockout"`: Bir gedişdə 35 xal: oyun dərhal bitir (`knockout: true`), həmin komanda hesabdan asılı olmayaraq qalibdir.
   - `"endgame_no_bonus"`: Komandalardan biri raundun sonuna qədər 300 xala çatıb (əl sonu heç kimə əl xalı bonusu verilmir).
 
@@ -628,5 +631,5 @@ Otaq: `domino101`, lobbi: `domino101-lobby`. Mesajlar, mərclər, botlar, dəvə
 - Uyğun daşı olmayan oyunçu `draw_tile` (`{}`) göndərir və bir daş alır; növbə onda qalır və ən azı 10 saniyəsi olur. Uyğun daş varkən və ya bazar boşkən `game_error` qayıdır.
 - Hər götürmədən sonra hamıya `tile_drawn` gedir: `{ playerId, count, stockCount }`. Daşın özü yalnız `your_hand` ilə sahibinə göndərilir.
 - Vaxt bitəndə server lazım olan qədər daş götürüb oynayır. Bazar boşdursa pas avtomatikdir; oyunçu sayı qədər ardıcıl pas raundu bağlayır.
-- Raundun qalibi rəqib tərəfin əlindəki xalı alır (yuvarlaqlaşdırılmır). Bağlanan raundda əli az olan qalibdir, bərabərlikdə heç kim xal almır. 101 xala çatan oyunu udur.
+- Raundun qalibi rəqib tərəfin əlindəki xalı alır (yuvarlaqlaşdırılmır). Bağlanan raundda əli az olan qalibdir, bərabərlikdə hər iki tərəfin xalı növbəti raundun qalibinə saxlanılır (`carriedPoints`). 101 xala çatan oyunu udur.
 - Statistika `domino101Stats`, `domino101WeeklyStats` və `domino101GameResults` kolleksiyalarındadır, sıralama `/api/leaderboard/domino101` ünvanındadır (həftəlik mükafatlar Domino 365 ilə eynidir, hər oyun ayrıca ödənilir); XP və səviyyə ortaqdır (`domino365Stats`).

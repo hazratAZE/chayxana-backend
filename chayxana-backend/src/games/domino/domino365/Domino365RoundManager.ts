@@ -165,8 +165,18 @@ function validateInput(input: Domino365RoundInput): void {
   }
 }
 
-/** From here on neither the tiles left in the hands nor an opening tile count. */
+/**
+ * From here on neither the tiles left in the hands, nor points kept from a tie,
+ * nor an opening tile count.
+ */
 const ENDGAME_SCORE = 300;
+
+export function hasReachedEndgame(
+  scores: { A: number; B: number },
+  endgameMode: boolean
+): boolean {
+  return endgameMode || scores.A >= ENDGAME_SCORE || scores.B >= ENDGAME_SCORE;
+}
 
 /** How far ahead a team with 365 points or more must be to win the match. */
 const WINNING_LEAD = 10;
@@ -232,7 +242,8 @@ export function settleDomino365Round(
     A: 0,
     B: 0,
   };
-  const kept = input.carriedPoints ?? 0;
+  const isEndgame = hasReachedEndgame(input.scores, input.endgameMode);
+  const kept = isEndgame ? 0 : input.carriedPoints ?? 0;
   // Somebody has won the round: what was kept goes to the winner.
   const carriedPointsWon = roundWinnerTeamId ? kept : 0;
   let carriedPoints = kept - carriedPointsWon;
@@ -241,16 +252,8 @@ export function settleDomino365Round(
 
   // Komandalardan biri 300 xala çatıbsa (bu raundun gedişləri ilə də),
   // əldə qalan daşlara görə heç bir komandaya bonus verilmir.
-  if (
-    input.endgameMode ||
-    input.scores.A >= ENDGAME_SCORE ||
-    input.scores.B >= ENDGAME_SCORE
-  ) {
+  if (isEndgame) {
     bonusReason = "endgame_no_bonus";
-    // The points kept were won before the 300, so they are still paid out.
-    if (roundWinnerTeamId) {
-      bonusPoints[roundWinnerTeamId] = roundToNearestFive(carriedPointsWon);
-    }
   } else if (input.endReason.type === "player_finished") {
     const finishingPlayerId = input.endReason.playerId;
     const finishingPlayer = input.players.find(
@@ -287,10 +290,7 @@ export function settleDomino365Round(
   };
 
   // 300 xal həddi raund bitdikdən sonra yoxlanılır.
-  const endgameMode =
-    input.endgameMode ||
-    scores.A >= ENDGAME_SCORE ||
-    scores.B >= ENDGAME_SCORE;
+  const endgameMode = hasReachedEndgame(scores, input.endgameMode);
 
   // 365 xal həddi də raundun yekun hesabından sonra yoxlanılır.
   const teamAReachedTarget = scores.A >= 365;

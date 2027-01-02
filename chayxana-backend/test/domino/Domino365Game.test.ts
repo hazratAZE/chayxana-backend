@@ -124,6 +124,20 @@ describe("Domino365 knockout", () => {
   });
 });
 
+describe("Domino365 points kept after a tie", () => {
+  it("are lost at once when a move brings a team to 300", () => {
+    const game = createDomino365Game(setup, seededRandom(1));
+    const play = (scoreA: number) => playDomino365GameTile({
+      ...game, roundNumber: 2, currentPlayerIndex: 0, carriedPoints: 24, scores: { A: scoreA, B: 0 },
+      players: game.players.map((player, index) =>
+        index === 0 ? { ...player, hand: [tile(5, 5), tile(0, 1)] } : player),
+    }, "p1", "5-5");
+    // Opening with 5-5 brings 10.
+    assert.deepEqual([play(285).scores.A, play(285).carriedPoints], [295, 24]);
+    assert.deepEqual([play(290).scores.A, play(290).carriedPoints], [300, 0]);
+  });
+});
+
 describe("Domino365Game", () => {
   it("deals balanced hands in the first and in every later round", () => {
     for (let index = 0; index < 1_000; index++) {

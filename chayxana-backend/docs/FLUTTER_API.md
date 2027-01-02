@@ -338,7 +338,7 @@ Raund hər hansı səbəbdən bitdikdə (daşlar qurtardıqda və ya bloklandıq
 }
 ```
 - `handPoints`: hər oyunçunun əlində qalan xal. Əldə yalnız 0-0 qalıbsa, o, 10 xal sayılır; yanında başqa daş varsa, 0. `remainingPips` bu xalların komanda cəmidir.
-- `carriedPoints`: növbəti raundun qalibi üçün saxlanılan xal (state-də də var). Bağlanan raundda hər iki tərəfin əli bərabərdirsə, ikisinin cəmi buraya əlavə olunur; ardıcıl bərabərliklərdə yığılır. `carriedPointsWon`: bu raundun qalibinin saxlanılandan aldığı xal; `bonusPoints`-ə artıq daxildir (365-də cəm 5-ə yuvarlaqlaşır, 300 xaldan sonra yeni xal saxlanılmır, əvvəlki ödənilir).
+- `carriedPoints`: növbəti raundun qalibi üçün saxlanılan xal (state-də də var). Bağlanan raundda hər iki tərəfin əli bərabərdirsə, ikisinin cəmi buraya əlavə olunur; ardıcıl bərabərliklərdə yığılır. `carriedPointsWon`: bu raundun qalibinin saxlanılandan aldığı xal; `bonusPoints`-ə artıq daxildir (365-də cəm 5-ə yuvarlaqlaşır, komandalardan biri 300 xala çatan kimi saxlanılan xal silinir və yenisi saxlanılmır).
 - `bonusReason` mümkün dəyərləri (`Domino365RoundManager.ts:57-61`):
   - `"player_finished"`: Oyunçulardan biri bütün daşlarını bitirdi.
   - `"blocked"`: Oyun bloklandı (4 pas), daha az xalı qalan komanda bonus qazandı.

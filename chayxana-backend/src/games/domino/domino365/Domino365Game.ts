@@ -11,6 +11,7 @@ import {
 } from "./Domino365Scoring.js";
 
 import {
+  hasReachedEndgame,
   KNOCKOUT_POINTS,
   settleDomino365Knockout,
   settleDomino365Round,
@@ -292,6 +293,10 @@ export function playDomino365GameTile(
     players: nextPlayers,
     board: nextBoard,
     scores: nextScores,
+    // Lost the moment a team reaches 300, not only at the end of the round.
+    carriedPoints: hasReachedEndgame(nextScores, game.endgameMode)
+      ? 0
+      : game.carriedPoints,
     currentPlayerIndex: (game.currentPlayerIndex + 1) % 4,
     consecutivePasses: 0,
     lastMoveScore: scoreResult,

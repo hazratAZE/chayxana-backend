@@ -122,11 +122,18 @@ describe("Domino365RoundManager", () => {
     assert.equal(result.carriedPoints, 0);
   });
 
-  it("pays what was kept even after 300, but keeps nothing new then", () => {
-    assert.deepEqual(settleDomino365Round(win(24, { A: 310, B: 100 }, true)).bonusPoints, { A: 0, B: 25 });
-    const late = settleDomino365Round(tie(24, { A: 310, B: 305 }, true));
-    assert.equal(late.carriedPoints, 24);
-    assert.deepEqual(late.bonusPoints, { A: 0, B: 0 });
+  it("gives and keeps nothing any more once a team has 300", () => {
+    for (const [scores, endgameMode] of [
+      [{ A: 310, B: 100 }, true], [{ A: 100, B: 300 }, false],
+    ] as const) {
+      const won = settleDomino365Round(win(24, { ...scores }, endgameMode));
+      assert.deepEqual(won.bonusPoints, { A: 0, B: 0 });
+      assert.deepEqual([won.carriedPoints, won.carriedPointsWon], [0, 0]);
+      assert.equal(settleDomino365Round(tie(24, { ...scores }, endgameMode)).carriedPoints, 0);
+    }
+    // Just below it everything still counts, even if it leads beyond 300.
+    const won = settleDomino365Round(win(24, { A: 100, B: 295 }));
+    assert.deepEqual(won.scores, { A: 100, B: 320 });
   });
 
   it("decides a blocked round with the 10 points of a lone 0-0", () => {

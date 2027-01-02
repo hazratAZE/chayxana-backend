@@ -338,6 +338,7 @@ Raund hər hansı səbəbdən bitdikdə (daşlar qurtardıqda və ya bloklandıq
   - `"player_finished"`: Oyunçulardan biri bütün daşlarını bitirdi.
   - `"blocked"`: Oyun bloklandı (4 pas), daha az xalı qalan komanda bonus qazandı.
   - `"blocked_tie"`: Oyun bloklandı və hər iki komandanın qalan daş xalı bərabər oldu (bonus verilmir).
+  - `"knockout"`: Bir gedişdə 35 xal: oyun dərhal bitir (`knockout: true`), həmin komanda hesabdan asılı olmayaraq qalibdir.
   - `"endgame_no_bonus"`: Komandalardan biri raundun sonuna qədər 300 xala çatıb (əl sonu heç kimə əl xalı bonusu verilmir).
 
 #### `player_progress`
@@ -348,7 +349,7 @@ Oyun yadda saxlanandan sonra (`game_finished`-dən dərhal sonra) hər oyunçuya
 - `coinsAwarded`: yeni səviyyənin mükafatı (50, hər 10-cu səviyyədə 250); səviyyə artmayıbsa `0`. Məbləğ artıq cüzdana yazılıb (`reason: "level_reward"`).
 
 #### `game_finished` (`Domino365Room.ts:571-575`)
-Raund bitəndə komandalardan birinin ən azı 365 xalı və rəqibdən ən azı 10 xal üstünlüyü olduqda yayımlanır. Fərq 10-dan azdırsa, oyun yeni raundla davam edir.
+Raund bitəndə komandalardan birinin ən azı 365 xalı və rəqibdən ən azı 10 xal üstünlüyü olduqda yayımlanır. Fərq 10-dan azdırsa, oyun yeni raundla davam edir. Bir gedişdə 35 xal yığan komanda isə dərhal udur: bu halda `knockout: true` gəlir və qalibin xalı rəqibdən az ola bilər.
 ```json
 {
   "winnerTeamId": "A",

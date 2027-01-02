@@ -1121,12 +1121,14 @@ export class Domino365Room extends Room<{
       sessionEnded: result.sessionEnded,
       sessionWinnerTeamId: result.sessionWinnerTeamId,
       bothTeamsReachedTarget: result.bothTeamsReachedTarget,
+      knockout: result.knockout ?? false,
     });
 
     if (result.sessionEnded) {
       this.broadcast("game_finished", {
         winnerTeamId: result.sessionWinnerTeamId,
         bothTeamsReachedTarget: result.bothTeamsReachedTarget,
+        knockout: result.knockout ?? false,
         scores: result.scores,
         prizePerPlayer: prizePerWinner(this.stake),
       });

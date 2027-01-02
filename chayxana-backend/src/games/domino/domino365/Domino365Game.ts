@@ -11,6 +11,8 @@ import {
 } from "./Domino365Scoring.js";
 
 import {
+  KNOCKOUT_POINTS,
+  settleDomino365Knockout,
   settleDomino365Round,
   type Domino365RoundPlayer,
   type Domino365RoundEndReason,
@@ -289,6 +291,17 @@ export function playDomino365GameTile(
     lastMoveScore: scoreResult,
     roundResult: null,
   };
+
+  // Comes before the last tile: nothing else counts any more.
+  if (scoreResult.points >= KNOCKOUT_POINTS) {
+    return {
+      ...nextGame,
+      status: "finished",
+      roundResult: settleDomino365Knockout(
+        nextPlayers, nextScores, playerId, game.endgameMode
+      ),
+    };
+  }
 
   const updatedPlayer = nextPlayers.find(
     (player) => player.playerId === playerId

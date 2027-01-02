@@ -63,7 +63,11 @@ export interface Domino365RoundResult {
     | "player_finished"
     | "blocked"
     | "blocked_tie"
-    | "endgame_no_bonus";
+    | "endgame_no_bonus"
+    | "knockout";
+
+  /** The match was won by a single move, whatever the scores. */
+  knockout?: boolean;
 }
 
 function roundToNearestFive(value: number): number {
@@ -156,6 +160,36 @@ const ENDGAME_SCORE = 300;
 
 /** How far ahead a team with 365 points or more must be to win the match. */
 const WINNING_LEAD = 10;
+
+/**
+ * A move worth this many points wins the match at once, whatever the scores. It
+ * is also the most a move can bring: the open ends never add up to 40.
+ */
+export const KNOCKOUT_POINTS = 35;
+
+/** Ends the match for the team of `playerId`. The tiles in the hands bring nothing. */
+export function settleDomino365Knockout(
+  players: Domino365RoundPlayer[],
+  scores: { A: number; B: number },
+  playerId: string,
+  endgameMode: boolean
+): Domino365RoundResult {
+  const winner = players.find((player) => player.playerId === playerId);
+  if (!winner) throw new Error("Winning player does not exist");
+  return {
+    scores: { ...scores },
+    bonusPoints: { A: 0, B: 0 },
+    remainingPips: calculateTeamRemainingPips(players),
+    endgameMode,
+    sessionEnded: true,
+    sessionWinnerTeamId: winner.teamId,
+    bothTeamsReachedTarget: false,
+    roundWinnerTeamId: winner.teamId,
+    roundFinisherPlayerId: null,
+    bonusReason: "knockout",
+    knockout: true,
+  };
+}
 
 export function settleDomino365Round(
   input: Domino365RoundInput

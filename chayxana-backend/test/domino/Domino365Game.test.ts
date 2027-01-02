@@ -67,6 +67,63 @@ function assertCompleteDominoInventory(game: Domino365GameState): void {
   assert.deepEqual([...allIds].sort(), expectedIds, "no standard tile may be missing or replaced");
 }
 
+describe("Domino365 knockout", () => {
+  /** Ends at 6-6, 5-5, 4-4 and a 1: 31 together, and 35 once 1-5 is played. */
+  function beforeKnockout(hand: DominoTile[]): { game: Domino365GameState; endId: string } {
+    let board = createDomino365Board();
+    const play = (left: number, right: number, value?: number) => {
+      const end = board.openEnds.find((item) => item.value === value);
+      board = placeDomino365Tile(board, tile(left, right), end?.id);
+    };
+    play(0, 0);
+    for (const value of [6, 5, 4, 1]) play(0, value, 0);
+    for (const value of [6, 5, 4]) play(value, value, value);
+    const game = createDomino365Game(setup, seededRandom(1));
+    return {
+      game: {
+        ...game, board, roundNumber: 4, currentPlayerIndex: 1,
+        players: game.players.map((player, index) =>
+          ({ ...player, hand: index === 1 ? hand : [tile(2, 3 + index)] })),
+      },
+      endId: board.openEnds.find((end) => end.value === 1)!.id,
+    };
+  }
+
+  for (const [name, scores, endgameMode, hand] of [
+    ["far behind", { A: 340, B: 10 }, true, [tile(1, 5), tile(2, 2)]],
+    ["in an even game", { A: 50, B: 50 }, false, [tile(1, 5), tile(2, 2)]],
+    ["with the last tile", { A: 340, B: 10 }, false, [tile(1, 5)]],
+  ] as const) {
+    it(`35 points with one move win at once: ${name}`, () => {
+      const { game, endId } = beforeKnockout([...hand]);
+      const won = playDomino365GameTile({ ...game, scores, endgameMode }, "p2", "1-5", endId);
+      assert.equal(won.status, "finished");
+      assert.equal(won.lastMoveScore?.points, 35);
+      assert.equal(won.roundResult?.sessionWinnerTeamId, "B");
+      assert.equal(won.roundResult?.knockout, true);
+      // The tiles of the others bring nothing.
+      assert.deepEqual(won.scores, { A: scores.A, B: scores.B + 35 });
+      assert.throws(() => startNextDomino365Round(won), /finished/);
+      assert.throws(() => passDomino365GameTurn(won, "p3"), /not currently playing/);
+    });
+  }
+
+  it("30 points, or 35 in two moves, are no knockout", () => {
+    const { game } = beforeKnockout([tile(4, 1), tile(2, 2)]);
+    const board = { ...game.board, tiles: [...game.board.tiles] };
+    // Without the 1 the three doubles make 30.
+    board.openEnds = board.openEnds.map((end) => end.value === 1 ? { ...end, value: 4 } : end);
+    const next = playDomino365GameTile(
+      { ...game, board, scores: { A: 0, B: 5 },
+        players: game.players.map((player, index) => index === 1 ? { ...player, hand: [tile(0, 4), tile(2, 2)] } : player) },
+      "p2", "0-4", board.openEnds.find((end) => end.value === 4 && end.portId !== undefined && end.sourceTileId === "0-1")!.id,
+    );
+    assert.equal(next.lastMoveScore?.points, 30);
+    assert.equal(next.scores.B, 35);
+    assert.equal(next.status, "playing");
+  });
+});
+
 describe("Domino365Game", () => {
   it("deals balanced hands in the first and in every later round", () => {
     for (let index = 0; index < 1_000; index++) {

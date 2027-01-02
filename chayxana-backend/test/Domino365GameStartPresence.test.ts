@@ -340,7 +340,7 @@ describe("Domino 365 Safe Game Start & Reconnect Tests", () => {
       const { room, clients, last } = await roomWith(4);
       clients[0].send("get_waiting_room");
       await waitFor(() => last()?.playerCount === 4);
-      assert.ok(last().readyDeadlineInMs > 29_000 && last().readyDeadlineInMs <= 30_000);
+      assert.ok(last().readyDeadlineInMs > 14_000 && last().readyDeadlineInMs <= 15_000);
       for (const client of clients) await client.leave();
     });
 

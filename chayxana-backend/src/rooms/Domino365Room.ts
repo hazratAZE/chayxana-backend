@@ -865,7 +865,7 @@ export class Domino365Room extends Room<{
     }
     if (this.readyDeadlineTimer) return false;
 
-    const durationMs = getDurationMs(process.env.DOMINO365_READY_TIMEOUT_MS, 30_000);
+    const durationMs = getDurationMs(process.env.DOMINO365_READY_TIMEOUT_MS, 15_000);
     this.readyDeadlineEndsAt = Date.now() + durationMs;
     this.readyDeadlineTimer = this.clock.setTimeout(() => {
       this.readyDeadlineTimer = null;

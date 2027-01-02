@@ -58,7 +58,7 @@ describe("Domino 365 friend invites", () => {
     const original = internal.clock.setTimeout.bind(internal.clock);
     let expire: (() => void) | undefined;
     internal.clock.setTimeout = (callback: () => void, delay: number) => {
-      if (delay === 60_000) { expire = callback; return { clear() {} }; }
+      if (delay === 30_000) { expire = callback; return { clear() {} }; }
       return original(callback, delay);
     };
     await invite(room, "owner", "friend");

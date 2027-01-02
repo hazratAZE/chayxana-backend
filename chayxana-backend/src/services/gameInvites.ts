@@ -13,7 +13,7 @@ import { friendshipPairKey } from "./friendRequestNotifications.js";
 import { loadDisplayName, loadUserTokenTargets, sendPush, type PushMessaging } from "./pushDelivery.js";
 
 /** The seat is held this long, so inviting again sooner has no use. */
-const SAME_ROOM_COOLDOWN_MS = 60_000;
+const SAME_ROOM_COOLDOWN_MS = 30_000;
 /** Stops new rooms from being used to flood one friend with pushes. */
 const ANY_ROOM_COOLDOWN_MS = 15_000;
 /** A push that arrives later than this would invite to a game already started. */

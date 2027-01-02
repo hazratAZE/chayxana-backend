@@ -50,7 +50,7 @@ function getDurationMs(value: string | undefined, defaultMs: number): number {
   return Number.isFinite(parsed) ? Math.max(0, Math.min(parsed, 120_000)) : defaultMs;
 }
 
-const INVITE_SEAT_HOLD_MS = 60_000;
+const INVITE_SEAT_HOLD_MS = 30_000;
 
 /** Bazardan götürülən hər daşdan sonra düşünməyə ən azı bu qədər vaxt qalır. */
 const MIN_TURN_AFTER_DRAW_MS = 10_000;

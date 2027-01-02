@@ -29,6 +29,7 @@ import { registerGameInviteRoutes } from "./routes/gameInvites.js";
 import { registerGiftRoutes } from "./routes/gifts.js";
 import { registerPlayerReportRoutes } from "./routes/playerReports.js";
 import { registerAccountRoutes } from "./routes/account.js";
+import { registerPurchaseRoutes } from "./routes/purchases.js";
 
 export function isDomino365BotsDisabled(
   env: NodeJS.ProcessEnv = process.env
@@ -104,6 +105,7 @@ export function createAppConfig(enableBotRoom = !isDomino365BotsDisabled()) {
       registerGiftRoutes(app);
       registerPlayerReportRoutes(app);
       registerAccountRoutes(app);
+      registerPurchaseRoutes(app);
       if (enableDevTools) {
         app.get("/hi", (_req, res) => {
           res.send("It's time to kick ass and chew bubblegum!");

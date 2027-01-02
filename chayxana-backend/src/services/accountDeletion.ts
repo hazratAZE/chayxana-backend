@@ -1,6 +1,7 @@
 import type { Auth } from "firebase-admin/auth";
 import { FieldValue, getFirestore, type Firestore } from "firebase-admin/firestore";
 import { getFirebaseAuth } from "./firebase.js";
+import { PURCHASES } from "./purchases.js";
 import { OPEN_STAKES } from "./roomStakes.js";
 import { WEEKLY_PLAYERS, WEEKLY_STATS, WEEKLY_STATS_101 } from "./gameWeek.js";
 
@@ -59,13 +60,14 @@ async function deleteSharedDocuments(uid: string, firestore: Firestore): Promise
 
 /** Records the server keeps by ID: ad attempts, complaints, blocks, and results of other players too. */
 async function deleteServerRecords(uid: string, firestore: Firestore): Promise<void> {
-  const [claims, stakes, reportsBy, reportsAbout, blocksBy, blocksOf, results365, results101] = await Promise.all([
+  const [claims, stakes, reportsBy, reportsAbout, blocksBy, blocksOf, purchases, results365, results101] = await Promise.all([
     firestore.collection("rewardedAdClaims").where("uid", "==", uid).get(),
     firestore.collection(OPEN_STAKES).where("uid", "==", uid).get(),
     firestore.collection("playerReports").where("reporterUid", "==", uid).get(),
     firestore.collection("playerReports").where("reportedUid", "==", uid).get(),
     firestore.collection("blocks").where("blockerUid", "==", uid).get(),
     firestore.collection("blocks").where("blockedUid", "==", uid).get(),
+    firestore.collection(PURCHASES).where("uid", "==", uid).get(),
     ...["domino365GameResults", "domino101GameResults"].map((name) =>
       firestore.collection(name).where("participantUids", "array-contains", uid).get()),
   ]);
@@ -75,6 +77,9 @@ async function deleteServerRecords(uid: string, firestore: Firestore): Promise<v
       records.docs.map((record) => writer.delete(record.ref))),
     ...[...results365.docs, ...results101.docs].map((result) =>
       writer.update(result.ref, { participantUids: FieldValue.arrayRemove(uid) })),
+    // Stays without an owner, so that the same order can never be credited again.
+    ...purchases.docs.map((purchase) =>
+      writer.update(purchase.ref, { uid: FieldValue.delete() })),
   ];
   await Promise.all([...writes, writer.close()]);
 }

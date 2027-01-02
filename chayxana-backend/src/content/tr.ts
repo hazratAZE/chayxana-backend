@@ -13,6 +13,7 @@ export const tr: AppContent = {
 • Arkadaşlıklar, istekler ve sohbet mesajları bu özellikleri sunmak için Firestore'da saklanır. Sohbeti yalnızca iki tarafı görür. Bir şikâyeti incelemek gerekirse ilgili mesajları biz de okuyabiliriz.
 • Oyun sırasında oda ve hamle bilgileri çok oyunculu sunucuya gönderilir. Domino 365 ve Domino 101 istatistikleri ve bakiye bilgileri ilgili sunucu hizmetlerinde saklanabilir.
 • Gönderdiğiniz hediyeler ve harcadığınız elmaslar işlem geçmişinize yazılır. Aldığınız hediyelerin türü, sayısı ve elmas değeri profilinizde ve zengin oyuncular sıralamasında tüm oyunculara görünür.
+• Elmas ve Coin paketi aldığınızda ödemeyi Google Play yürütür; kart veya banka bilgilerinizi biz görmeyiz. Paketin adı, sipariş numarası, zamanı ve hesabınızın kimliği saklanır. Google'a hesabınızın adı değil, yalnızca şifrelenmiş bir işareti gönderilir.
 • Bir oyuncuyu şikâyet ettiğinizde sizin ve o oyuncunun adı ve kimliği, şikâyet nedeni, zamanı ve ilgili oda veya sohbet kaydedilir. Bu kayıtları oyuncular göremez.
 • Engellediğiniz oyuncuların listesi saklanır. Engellenen oyuncuya bu bildirilmez.
 • Reklam gösterildiğinde Google Mobile Ads, cihaz ve reklamla ilgili verileri kendi koşullarına göre işleyebilir.
@@ -40,6 +41,7 @@ Hesabınızı ve verilerinizi Profil bölümündeki "Hesabı sil" düğmesiyle k
 
 • Coin ve elmas yalnızca oyun içinde kullanılan sanal birimlerdir. Gerçek para değerleri yoktur, paraya çevrilemez ve geri satılamaz.
 • Yeni hesaba başlangıç bakiyesi verilir. Günlük hediye, reklam, seviye ve haftalık sıralama ödülleriyle ek Coin kazanılabilir. Bu ödüllerin miktarı ve koşulları değişebilir.
+• Elmas ve Coin paketleri Google Play üzerinden gerçek parayla alınabilir. Ödeme onaylandığında paket bakiyenize eklenir. İadeler Google Play kurallarına göre yapılır; para iade edildiğinde paketin elmas ve Coin'i bakiyenizden düşülür.
 • Elmasla arkadaşlarınıza veya oyun masasındaki oyunculara hediye gönderebilirsiniz. Gönderilen hediye geri alınamaz, elması iade edilmez. Alan kişi hediyeden Coin veya elmas kazanmaz.
 
 4. Oyun odaları ve bahis
@@ -70,6 +72,7 @@ Sizi rahatsız eden oyuncuyu uygulamadan şikâyet edebilir ve engelleyebilirsin
 • Diğer oyunculara görünen veriler: oyuncu adı, avatar, seviye, sıralamadaki sonuçlar ve aldığınız hediyeler. Masada gönderilen hediyeyi o masadaki herkes görür.
 • Arkadaşlık istekleri, arkadaş listesi, oyun davetleri ve sohbet mesajları.
 • Oyun hamleleri, Domino 365 ve Domino 101 istatistikleri, seviye, bakiye ve işlem geçmişi.
+• Aldığınız paketler: paketin adı, Google Play sipariş numarası ve zamanı. Kart bilgileri bize iletilmez.
 • Gönderdiğiniz hediyeler, engellediğiniz oyuncular ve yaptığınız veya hakkınızda yapılan şikâyetler: taraflar, neden, zaman ve ilgili oda veya sohbet.
 • Bildirim göndermek için cihazınızın bildirim kimliği. Hesaptan çıktığınızda uygulama onu silmeye çalışır.
 • Dil, ses ve titreşim gibi tercihler cihazınızda saklanır.
@@ -88,7 +91,7 @@ Arkadaş davetlerini ve sistem bildirimlerini Ayarlar bölümünden kapatabilirs
 
 11. Verilerin silinmesi
 
-Profil bölümündeki "Hesabı sil" düğmesiyle hesabınızı istediğiniz zaman silebilirsiniz. Profil, bakiye, istatistikler, arkadaşlıklar, sohbetler (karşı tarafta da), aldığınız hediyeler, engellemeler ve şikâyet kayıtları kalıcı olarak silinir ve geri getirilemez. Yalnızca sizi göstermeyen oyun sonuçları ve başkalarının profilindeki hediye sayıları kalabilir. Diğer talepler için ${SUPPORT_EMAIL} adresine yazın.
+Profil bölümündeki "Hesabı sil" düğmesiyle hesabınızı istediğiniz zaman silebilirsiniz. Profil, bakiye, istatistikler, arkadaşlıklar, sohbetler (karşı tarafta da), aldığınız hediyeler, engellemeler ve şikâyet kayıtları kalıcı olarak silinir ve geri getirilemez. Yalnızca sizi göstermeyen oyun sonuçları, başkalarının profilindeki hediye sayıları ve hesabınızla bağlantısı silinmiş satın alma kayıtları kalabilir. Diğer talepler için ${SUPPORT_EMAIL} adresine yazın.
 
 12. Değişiklikler ve sorumluluk
 

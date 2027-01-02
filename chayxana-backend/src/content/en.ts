@@ -13,6 +13,7 @@ export const en: AppContent = {
 • Friendships, requests and chat messages are stored in Firestore to provide these features. Only the two people in a chat can see it. If a report has to be looked into, we may read the messages concerned as well.
 • During a game, room and move data is sent to the multiplayer server. Domino 365 and Domino 101 statistics and balance data may be stored in the related server services.
 • The gifts you send and the diamonds you spend are recorded in your transaction history. The kind, number and diamond value of the gifts you receive are visible to all players on your profile and in the ranking of rich players.
+• When you buy a pack of diamonds and Coins, Google Play handles the payment; we never see your card or bank details. We store the name of the pack, the order number, the time and the identifier of your account. Google receives only a scrambled code for your account, not its name.
 • When you report a player, your name and identifier and those of that player, the reason, the time and the room or chat concerned are stored. Players cannot see these records.
 • The list of players you have blocked is stored. A blocked player is not told about it.
 • When ads are shown, Google Mobile Ads may process data about the device and the ad under its own terms.
@@ -40,6 +41,7 @@ You can delete your account and your data yourself with "Delete account" in the 
 
 • Coins and diamonds are virtual units used only inside the game. They have no real money value, cannot be exchanged for money and cannot be sold back.
 • A new account receives a starting balance. More Coins can be earned with the daily gift and with rewards for ads, new levels and the weekly ranking. The amounts and conditions of these rewards may change.
+• Packs of diamonds and Coins can be bought with real money through Google Play. A pack is added to your balance once the payment is confirmed. Refunds follow the rules of Google Play; when the money is returned, the diamonds and Coins of the pack are taken from your balance.
 • With diamonds you can send gifts to friends or to players at the game table. A gift cannot be taken back and its diamonds are not refunded. The recipient gains no Coins or diamonds from it.
 
 4. Game rooms and stakes
@@ -70,6 +72,7 @@ You can report and block a player who bothers you in the app. Reports are looked
 • Data visible to other players: your player name, avatar, level, results in the leaderboard and the gifts you received. A gift sent at a game table is seen by everybody at that table.
 • Friend requests, friend list, game invitations and chat messages.
 • Game moves, Domino 365 and Domino 101 statistics, level, balance and transaction history.
+• The packs you buy: the name of the pack, the Google Play order number and the time. We do not receive card details.
 • The gifts you send, the players you block, and reports made by you or about you: the people involved, the reason, the time and the room or chat concerned.
 • The notification identifier of your device, for sending notifications. The app tries to delete it when you sign out.
 • Choices such as language, sound and vibration are stored on your device.
@@ -88,7 +91,7 @@ You can turn off friend invitations and system notifications in the Settings. Al
 
 11. Deleting your data
 
-You can delete your account at any time with "Delete account" in the Profile section. Your profile, balance, statistics, friendships, chats (for the other person as well), received gifts, blocks and reports are deleted permanently and cannot be recovered. Only game results and the number of gifts on the profiles of others, which do not identify you, may remain. For other requests, write to ${SUPPORT_EMAIL}.
+You can delete your account at any time with "Delete account" in the Profile section. Your profile, balance, statistics, friendships, chats (for the other person as well), received gifts, blocks and reports are deleted permanently and cannot be recovered. Only game results, the number of gifts on the profiles of others and purchase records no longer linked to your account, which do not identify you, may remain. For other requests, write to ${SUPPORT_EMAIL}.
 
 12. Changes and liability
 

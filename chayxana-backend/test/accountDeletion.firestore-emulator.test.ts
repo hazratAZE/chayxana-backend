@@ -95,6 +95,8 @@ emulatorDescribe("account deletion (Firestore emulator)", () => {
     }
     batch.set(firestore.doc("openStakes/a"), { uid: alice });
     batch.set(firestore.doc("openStakes/b"), { uid: bob });
+    batch.set(firestore.doc("purchases/a"), { uid: alice, productId: "diamonds_20" });
+    batch.set(firestore.doc("purchases/b"), { uid: bob, productId: "diamonds_20" });
     batch.set(firestore.doc("domino365GameResults/shared"), { participantUids: [alice, bob] });
     batch.set(firestore.doc("systemAnnouncements/news"), { title: "News" });
     await batch.commit();
@@ -102,7 +104,7 @@ emulatorDescribe("account deletion (Firestore emulator)", () => {
 
   const untouched = () => [
     ...ownDocuments(bob), ...ownDocuments(carol), ...sharedDocuments(bob, carol),
-    `blocks/${bob}_${carol}`, `playerReports/${bob}_${carol}`, "rewardedAdClaims/b", "openStakes/b", "domino365GameResults/shared", "systemAnnouncements/news",
+    `blocks/${bob}_${carol}`, `playerReports/${bob}_${carol}`, "rewardedAdClaims/b", "openStakes/b", "purchases/a", "purchases/b", "domino365GameResults/shared", "systemAnnouncements/news",
   ].sort();
 
   it("removes every trace of the player and nothing of anybody else", async () => {

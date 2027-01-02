@@ -14,6 +14,7 @@ export const az: AppContent = {
 • Dostluq əlaqələri, sorğular və söhbət mesajları bu funksiyaları təmin etmək üçün Firestore-da saxlanılır. Söhbəti yalnız onun iki tərəfi görür. Şikayəti araşdırmaq lazım gələrsə, aid olan mesajları biz də oxuya bilərik.
 • Oyun sessiyası zamanı oyun otağı və gediş məlumatları multiplayer serverinə ötürülür. Domino 365 və Domino 101 statistikası və balans məlumatları müvafiq server xidmətlərində saxlanıla bilər.
 • Göndərdiyiniz hədiyyələr və xərclədiyiniz almazlar əməliyyat tarixçənizə yazılır. Aldığınız hədiyyələrin növü, sayı və almaz dəyəri profilinizdə və zəngin oyunçular sıralamasında bütün oyunçulara görünür.
+• Almaz və Coin paketi aldıqda ödənişi Google Play aparır; kart və ya bank məlumatlarınızı biz görmürük. Paketin adı, sifariş nömrəsi, vaxtı və hesabınızın identifikatoru saxlanılır. Google-a hesabınızın adı yox, yalnız şifrələnmiş işarəsi göndərilir.
 • Oyunçudan şikayət etdikdə sizin və həmin oyunçunun adı və identifikatoru, şikayətin səbəbi, vaxtı və aid olduğu otaq və ya söhbət saxlanılır. Bu qeydləri oyunçular görə bilmir.
 • Blokladığınız oyunçuların siyahısı saxlanılır. Bloklanan oyunçuya bu barədə bildiriş getmir.
 • Reklam göstərildikdə Google Mobile Ads cihaz və reklamla bağlı məlumatları öz xidmət qaydalarına uyğun emal edə bilər.
@@ -41,6 +42,7 @@ Hesabınızı və məlumatlarınızı Profil bölməsində "Hesabı sil" düymə
 
 • Coin və almaz yalnız oyun daxilində istifadə olunan virtual vahidlərdir. Onların real pul dəyəri yoxdur, pula çevrilmir, geri satılmır.
 • Yeni hesaba başlanğıc balansı verilir. Gündəlik hədiyyə, reklam, səviyyə və həftəlik sıralama mükafatı ilə əlavə Coin qazanmaq olar. Bu mükafatların miqdarı və şərtləri dəyişə bilər.
+• Almaz və Coin paketləri Google Play vasitəsilə real pulla alına bilər. Ödəniş təsdiqlənəndə paket balansınıza yazılır. Geri qaytarma Google Play qaydalarına əsasən aparılır; pul qaytarıldıqda paketin almaz və Coin-i balansınızdan çıxılır.
 • Almazla dostlarınıza və ya oyun masasındakı oyunçulara hədiyyə göndərə bilərsiniz. Göndərilən hədiyyə geri alınmır, almazı qaytarılmır. Alan şəxs hədiyyədən Coin və ya almaz qazanmır.
 
 4. Oyun otaqları və mərc
@@ -71,6 +73,7 @@ Sizi narahat edən oyunçudan tətbiqdə şikayət edə və onu bloklaya bilərs
 • Digər oyunçulara görünən məlumat: oyunçu adı, avatar, səviyyə, sıralama cədvəlindəki nəticələr və aldığınız hədiyyələr. Masada göndərilən hədiyyəni həmin masadakı hər kəs görür.
 • Dostluq sorğuları, dost siyahısı, oyun dəvətləri və söhbət mesajları.
 • Oyun gedişləri, Domino 365 və Domino 101 statistikası, səviyyə, balans və əməliyyat tarixçəsi.
+• Aldığınız paketlər: paketin adı, Google Play sifariş nömrəsi və vaxtı. Kart məlumatları bizə ötürülmür.
 • Göndərdiyiniz hədiyyələr, blokladığınız oyunçular və sizin etdiyiniz və ya haqqınızda edilən şikayətlər: tərəflər, səbəb, vaxt və aid olduğu otaq və ya söhbət.
 • Bildiriş göndərmək üçün cihazınızın bildiriş identifikatoru. Hesabdan çıxdıqda tətbiq onu silməyə çalışır.
 • Dil, səs və vibrasiya kimi seçimlər cihazınızda saxlanılır.
@@ -89,7 +92,7 @@ Dostluq dəvəti və sistem bildirişlərini Ayarlar bölməsindən söndürə b
 
 11. Məlumatların silinməsi
 
-Profil bölməsində "Hesabı sil" düyməsi ilə hesabınızı istənilən vaxt silə bilərsiniz. Profil, balans, statistika, dostluqlar, söhbətlər (qarşı tərəfdə də), aldığınız hədiyyələr, bloklamalar və şikayət qeydləri həmişəlik silinir və bərpa olunmur. Yalnız oyunların sizi göstərməyən nəticələri və başqalarının profilindəki hədiyyə sayları qala bilər. Başqa sorğular üçün ${SUPPORT_EMAIL} ünvanına yazın.
+Profil bölməsində "Hesabı sil" düyməsi ilə hesabınızı istənilən vaxt silə bilərsiniz. Profil, balans, statistika, dostluqlar, söhbətlər (qarşı tərəfdə də), aldığınız hədiyyələr, bloklamalar və şikayət qeydləri həmişəlik silinir və bərpa olunmur. Yalnız oyunların sizi göstərməyən nəticələri, başqalarının profilindəki hədiyyə sayları və hesabınızla əlaqəsi silinmiş alış qeydləri qala bilər. Başqa sorğular üçün ${SUPPORT_EMAIL} ünvanına yazın.
 
 12. Dəyişikliklər və məsuliyyət
 

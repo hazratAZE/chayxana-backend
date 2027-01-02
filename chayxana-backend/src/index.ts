@@ -11,6 +11,7 @@ import { listen } from "@colyseus/tools";
 
 // Import Colyseus config
 import app from "./app.config.js";
+import { startRefundChecks } from "./services/purchases.js";
 import { startStakeRecovery } from "./services/stakeRecovery.js";
 import { startWeeklyRewards } from "./services/weeklyRewards.js";
 
@@ -18,3 +19,4 @@ import { startWeeklyRewards } from "./services/weeklyRewards.js";
 listen(app);
 startWeeklyRewards();
 startStakeRecovery();
+startRefundChecks();

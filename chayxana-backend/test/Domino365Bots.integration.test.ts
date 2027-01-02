@@ -133,6 +133,7 @@ describe("Domino 365 bot room", () => {
         "/privacy",
         "/account-deletion",
         "DELETE /api/account",
+        "POST /api/purchases/google-play",
       ]);
     } finally {
       if (previousNodeEnv === undefined) delete process.env.NODE_ENV;

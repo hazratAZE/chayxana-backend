@@ -9,7 +9,7 @@ export interface Domino365ScoreResult {
 
 /**
  * In endgame mode (a team started the round with 300 points or more) the
- * opening tile brings nothing, not even 5-5 or 0-5.
+ * opening tile brings nothing, not even 5-5.
  */
 export function calculateDomino365MoveScore(
   board: Domino365Board,
@@ -21,23 +21,12 @@ export function calculateDomino365MoveScore(
 
   const openEndsTotal = getDomino365OpenEndsTotal(board);
 
-  // Special opening rules
+  // Only 5-5 scores as the opening tile; 0-5 does not, although its ends add up to 5.
   if (board.tiles.length === 1) {
     const firstTile = board.tiles[0].tile;
 
     if (endgameMode) {
       return { points: 0, openEndsTotal, reason: "no_score" };
-    }
-
-    if (
-      (firstTile.left === 0 && firstTile.right === 5) ||
-      (firstTile.left === 5 && firstTile.right === 0)
-    ) {
-      return {
-        points: 5,
-        openEndsTotal,
-        reason: "opening",
-      };
     }
 
     if (firstTile.left === 5 && firstTile.right === 5) {

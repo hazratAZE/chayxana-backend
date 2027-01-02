@@ -29,7 +29,7 @@ describe("Domino365Scoring", () => {
     );
   }
 
-  it("should award 5 points for opening 0-5", () => {
+  it("should award nothing for opening 0-5, but for 0-5 played later", () => {
     let board = createDomino365Board();
 
     board = placeDomino365Tile(
@@ -39,8 +39,16 @@ describe("Domino365Scoring", () => {
 
     const result = calculateDomino365MoveScore(board);
 
-    assert.equal(result.points, 5);
-    assert.equal(result.reason, "opening");
+    assert.equal(result.points, 0);
+    assert.equal(result.reason, "no_score");
+
+    // 5 on one end and the double 0 on the other: the usual rule applies again.
+    const next = placeDomino365Tile(
+      board,
+      { id: "0-0", left: 0, right: 0 },
+      board.openEnds.find((end) => end.value === 0)!.id
+    );
+    assert.equal(calculateDomino365MoveScore(next).points, 5);
   });
 
   it("should award 10 points for opening 5-5", () => {

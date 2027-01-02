@@ -64,7 +64,7 @@ Colyseus State serverdən bütün oyunçulara avtomatik sinxronlaşdırılır (s
 | `currentPlayerId` | `string` | `""` | Cari oyuncunun `playerId`-si; insan ucun `sessionId` ile eynidir, bot ucun bot `playerId`-sidir. |
 | `roundNumber` | `number` | `1` | Cari raundun nömrəsi (1-dən başlayır) |
 | `consecutivePasses` | `number` | `0` | Ardıcıl edilmiş pasların sayı (4-ə çatarsa, raund bloklanır) |
-| `endgameMode` | `boolean` | `false` | Komandalardan hər hansı biri 300 xala çatdıqda `true` olur (əl sonu bonus xallarını və raundu açan 5-5 / 0-5 daşının xalını ləğv edir) |
+| `endgameMode` | `boolean` | `false` | Komandalardan hər hansı biri 300 xala çatdıqda `true` olur (əl sonu bonus xallarını və raundu açan 5-5 daşının xalını ləğv edir) |
 | `spinnerActive` | `boolean` | `false` | Masada spinner daşının 4 qolunun da açıq olub-olmadığını bildirir |
 | `spinnerTileId` | `string` | `""` | Spinner olan cüt daşın ID-si |
 | `spinnerValue` | `number` | `-1` | Spinner daşının xalı (məs: 5-5 üçün 5) |
